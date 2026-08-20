@@ -46,12 +46,16 @@ export async function sincronizarColaOffline(): Promise<{ sincronizados: number;
     try {
       const { error } = await supabase.from('movimientos_inventario').insert({
         empresa_id: item.empresa_id,
-        articulo_id: item.articulo_id,
-        tipo: item.tipo,
-        cantidad: item.cantidad,
-        motivo: item.motivo,
+        producto_id: item.producto_id,
+        deposito_origen_id: item.deposito_origen_id,
+        deposito_destino_id: item.deposito_destino_id,
         usuario_id: item.usuario_id,
-        fecha: item.fecha,
+        tipo_movimiento: item.tipo_movimiento,
+        cantidad: item.cantidad,
+        costo_unitario: item.costo_unitario,
+        tasa_cambio_usada: item.tasa_cambio_usada,
+        referencia: item.referencia,
+        observaciones: item.observaciones,
       });
 
       if (error) {

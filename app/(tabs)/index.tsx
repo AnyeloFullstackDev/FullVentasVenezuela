@@ -16,12 +16,14 @@ export default function Index() {
     try {
       const res = await registrarSalidaInventario({
         empresa_id: empresaId || 'empresa_demo',
-        articulo_id: 'art_123',
-        tipo: 'salida',
+        producto_id: 'prod_123',
+        tipo_movimiento: 'SALIDA',
         cantidad: 1,
-        motivo: 'Venta rápida (Prueba)',
+        costo_unitario: 0,
+        tasa_cambio_usada: 1,
+        referencia: 'Venta rápida (Prueba)',
+        observaciones: 'Prueba de salida desde panel',
         usuario_id: user?.id || 'usr_demo',
-        fecha: new Date().toISOString(),
       });
 
       if (res.offline) {

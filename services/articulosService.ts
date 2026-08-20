@@ -1,46 +1,46 @@
 import { supabase } from './supabase';
-import { Articulo, MovimientoInventario } from '@/types/database.types';
+import { Producto, MovimientoInventario } from '@/types/database.types';
 import { encolarMovimientoOffline } from './offlineQueue';
 import NetInfo from '@react-native-community/netinfo';
 
 /**
- * Obtener todos los artículos de la empresa del usuario actual
+ * Obtener todos los productos de la empresa del usuario actual
  */
-export async function getArticulos(): Promise<Articulo[]> {
+export async function getProductos(): Promise<Producto[]> {
   const { data, error } = await supabase
-    .from('articulos')
+    .from('productos')
     .select('*')
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error('Error al obtener artículos:', error.message);
+    console.error('Error al obtener productos:', error.message);
     throw error;
   }
   return data || [];
 }
 
 /**
- * Crear un artículo nuevo con verificación de límite (Plan prueba: máx 50)
+ * Crear un producto nuevo con verificación de límite (Plan prueba: máx 50)
  */
-export async function crearArticulo(
-  articulo: Omit<Articulo, 'id' | 'created_at'>,
-  limiteArticulos: number = 50
-): Promise<Articulo> {
-  // 1. Contar artículos actuales de la empresa
+export async function crearProducto(
+  producto: Omit<Producto, 'id' | 'created_at' | 'updated_at'>,
+  limiteProductos: number = 50
+): Promise<Producto> {
+  // 1. Contar productos actuales de la empresa
   const { count, error: countError } = await supabase
-    .from('articulos')
+    .from('productos')
     .select('*', { count: 'exact', head: true });
 
   if (countError) throw countError;
 
-  if (count !== null && count >= limiteArticulos) {
-    throw new Error(`Has alcanzado el límite de ${limiteArticulos} artículos para el plan de prueba.`);
+  if (count !== null && count >= limiteProductos) {
+    throw new Error(`Has alcanzado el límite de ${limiteProductos} productos para el plan de prueba.`);
   }
 
-  // 2. Insertar artículo
+  // 2. Insertar producto
   const { data, error } = await supabase
-    .from('articulos')
-    .insert([articulo])
+    .from('productos')
+    .insert([producto])
     .select()
     .single();
 
