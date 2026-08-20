@@ -1,38 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { sincronizarColaOffline } from '@/services/offlineQueue';
 import { Colors } from '@/constants/colors';
 
 export default function OfflineBanner() {
   const [isOffline, setIsOffline] = useState(false);
-  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      const offline = !state.isConnected || !state.isInternetReachable;
+      // isInternetReachable puede ser null inicialmente mientras comprueba
+      const offline = state.isConnected === false || state.isInternetReachable === false;
       setIsOffline(offline);
-
-      // Si recuperó la conexión, intentamos sincronizar
-      if (!offline) {
-        setSyncing(true);
-        sincronizarColaOffline().finally(() => {
-          setSyncing(false);
-        });
-      }
     });
 
     return () => unsubscribe();
   }, []);
 
-  if (!isOffline && !syncing) return null;
+  if (!isOffline) return null;
 
   return (
-    <View style={[styles.banner, syncing && styles.syncingBanner]}>
+    <View style={styles.banner}>
       <Text style={styles.text}>
-        {syncing
-          ? '🔄 Sincronizando movimientos pendientes con el servidor...'
-          : '⚠️ Modo sin conexión: los movimientos se guardarán en tu dispositivo.'}
+        ⚠️ Sin conexión: las acciones se guardarán localmente en tu dispositivo.
       </Text>
     </View>
   );
@@ -40,18 +29,15 @@ export default function OfflineBanner() {
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: Colors.secondary,
-    paddingVertical: 8,
+    backgroundColor: '#ff9800',
+    paddingVertical: 6,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
   },
-  syncingBanner: {
-    backgroundColor: Colors.primary,
-  },
   text: {
-    color: '#070C1A',
+    color: '#000000',
     fontSize: 12,
     fontWeight: 'bold',
     textAlign: 'center',
