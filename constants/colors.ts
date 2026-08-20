@@ -17,6 +17,7 @@ export const Colors = {
   // 2. Color Primario (Azul Neón / Electric Cyan)
   primary: '#00D2FF',
   primaryHover: '#33DCFF',
+  primaryLight: '#33DCFF',
   primaryTextOn: '#070C1A',
 
   // 3. Color Secundario (Naranja Fuego / Acento Cálido)
