@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -7,79 +7,33 @@ import {
   Platform,
   ScrollView,
   Alert,
-  TouchableOpacity,
-  ActivityIndicator,
-  Image,
 } from 'react-native';
 import { useRouter, Link } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
-import { getMonedasActivas, MONEDAS_FALLBACK } from '@/services/monedasService';
-import { Moneda } from '@/types/database.types';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { Colors } from '@/constants/colors';
 
-const LogoImage = require('@/assets/logos/logo.png');
-
-export default function RegisterOwnerScreen() {
+export default function RegisterScreen() {
   const { signUp, loading } = useAuth();
   const router = useRouter();
 
-  // Monedas dinámicas desde la BD
-  const [monedas, setMonedas] = useState<Moneda[]>(MONEDAS_FALLBACK);
-  const [cargandoMonedas, setCargandoMonedas] = useState(true);
-
-  // Datos de la Empresa
-  const [nombreEmpresa, setNombreEmpresa] = useState('');
-  const [identificacionFiscal, setIdentificacionFiscal] = useState('');
-  const [telefono, setTelefono] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [monedaPrincipal, setMonedaPrincipal] = useState('USD');
-
-  // Datos del Usuario Owner / Administrador
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  // Estados de validación
   const [errorMsg, setErrorMsg] = useState('');
 
-  useEffect(() => {
-    async function cargarMonedas() {
-      try {
-        const lista = await getMonedasActivas();
-        setMonedas(lista);
-        if (lista.length > 0 && !lista.some((m) => m.codigo === monedaPrincipal)) {
-          setMonedaPrincipal(lista[0].codigo);
-        }
-      } catch (err) {
-        console.error('Error cargando lista de monedas:', err);
-      } finally {
-        setCargandoMonedas(false);
-      }
-    }
-    cargarMonedas();
-  }, []);
-
   const handleRegister = async () => {
-    if (!nombreEmpresa.trim()) {
-      setErrorMsg('El nombre de la empresa es obligatorio.');
-      return;
-    }
-
-    if (!email.trim()) {
-      setErrorMsg('El correo del administrador es obligatorio.');
+    if (!email.trim() || !password) {
+      setErrorMsg('Por favor completa todos los campos requeridos.');
       return;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
       setErrorMsg('Por favor ingresa un correo electrónico válido.');
-      return;
-    }
-
-    if (!password) {
-      setErrorMsg('Debes ingresar una contraseña.');
       return;
     }
 
@@ -95,28 +49,19 @@ export default function RegisterOwnerScreen() {
 
     setErrorMsg('');
 
-    const { error } = await signUp({
-      nombreEmpresa: nombreEmpresa.trim(),
-      identificacionFiscal: identificacionFiscal.trim() || undefined,
-      telefono: telefono.trim() || undefined,
-      direccion: direccion.trim() || undefined,
-      monedaPrincipal,
+    const { error, user } = await signUp({
       email: email.trim(),
       password,
+      fullName: fullName.trim() || undefined,
     });
 
     if (error) {
-      setErrorMsg(error.message || 'Error al registrar empresa y propietario.');
+      setErrorMsg(error.message || 'Error al registrar usuario.');
     } else {
       Alert.alert(
-        '¡Registro Exitoso! 🎉',
-        'Tu empresa y cuenta de Administrador (Owner) han sido creadas exitosamente.',
-        [
-          {
-            text: 'Comenzar',
-            onPress: () => router.replace('/(tabs)'),
-          },
-        ]
+        '¡Registro Exitoso!',
+        'Tu cuenta ha sido creada. Si la confirmación por correo está activa en Supabase, por favor verifica tu bandeja de entrada.',
+        [{ text: 'Continuar', onPress: () => router.replace('/(auth)/login') }]
       );
     }
   };
@@ -128,91 +73,25 @@ export default function RegisterOwnerScreen() {
     >
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.brandTitle}>FullVentasVenezuela</Text>
-          <Text style={styles.title}>Registrar Empresa & Owner</Text>
-          <Text style={styles.subtitle}>
-            Crea tu espacio de trabajo y asume el rol de Administrador principal
-          </Text>
+          <View style={styles.iconCircle}>
+            <Ionicons name="person-add" size={36} color={Colors.primary} />
+          </View>
+          <Text style={styles.title}>Crear Cuenta</Text>
+          <Text style={styles.subtitle}>Regístrate para comenzar a utilizar la aplicación</Text>
         </View>
 
-        <View style={styles.formCard}>
-          {/* SECCIÓN 1: DATOS DE LA EMPRESA */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionBadge}>1</Text>
-            <Text style={styles.sectionTitle}>Datos de tu Empresa</Text>
-          </View>
-
+        <View style={styles.form}>
           <Input
-            label="Nombre de la Empresa *"
-            placeholder="Ej: Distribuidora Central C.A."
-            value={nombreEmpresa}
-            onChangeText={setNombreEmpresa}
+            label="Nombre Completo"
+            placeholder="Juan Pérez"
+            value={fullName}
+            onChangeText={setFullName}
+            autoCapitalize="words"
           />
 
           <Input
-            label="Identificación Fiscal (RIF / RFC / RUT / CIF)"
-            placeholder="Ej: J-12345678-9"
-            value={identificacionFiscal}
-            onChangeText={setIdentificacionFiscal}
-            autoCapitalize="characters"
-          />
-
-          <Input
-            label="Teléfono de Contacto"
-            placeholder="Ej: +58 412 1234567"
-            value={telefono}
-            onChangeText={setTelefono}
-            keyboardType="phone-pad"
-          />
-
-          <Input
-            label="Dirección Comercial"
-            placeholder="Ej: Av. Principal, Edificio Central, Local 1"
-            value={direccion}
-            onChangeText={setDireccion}
-            multiline
-            numberOfLines={2}
-          />
-
-          {/* Selector Dinámico de Moneda Principal desde la BD */}
-          <View style={styles.currencySection}>
-            <View style={styles.currencyHeader}>
-              <Text style={styles.currencyLabel}>Moneda Principal de la Empresa:</Text>
-              {cargandoMonedas && <ActivityIndicator size="small" color={Colors.primary} />}
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.currencyList}>
-              {monedas.map((m) => (
-                <TouchableOpacity
-                  key={m.codigo}
-                  style={[
-                    styles.currencyChip,
-                    monedaPrincipal === m.codigo && styles.currencyChipActive,
-                  ]}
-                  onPress={() => setMonedaPrincipal(m.codigo)}
-                >
-                  <Text
-                    style={[
-                      styles.currencyChipText,
-                      monedaPrincipal === m.codigo && styles.currencyChipTextActive,
-                    ]}
-                  >
-                    {m.codigo} ({m.simbolo})
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* SECCIÓN 2: CUENTA DEL ADMINISTRADOR */}
-          <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-            <Text style={styles.sectionBadge}>2</Text>
-            <Text style={styles.sectionTitle}>Cuenta del Dueño / Admin</Text>
-          </View>
-
-          <Input
-            label="Correo Electrónico (Owner) *"
-            placeholder="owner@tuempresa.com"
+            label="Correo Electrónico *"
+            placeholder="usuario@ejemplo.com"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -237,22 +116,21 @@ export default function RegisterOwnerScreen() {
 
           {errorMsg ? (
             <View style={styles.errorBox}>
-              <Text style={styles.errorIcon}>⚠️</Text>
               <Text style={styles.errorText}>{errorMsg}</Text>
             </View>
           ) : null}
 
           <Button
-            title="Crear Empresa y Registrarme"
+            title="Registrarse"
             onPress={handleRegister}
             loading={loading}
-            style={styles.registerBtn}
+            style={styles.btn}
           />
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>¿Ya tienes una cuenta? </Text>
             <Link href="/(auth)/login" style={styles.link}>
-              Iniciar Sesión
+              Inicia sesión
             </Link>
           </View>
         </View>
@@ -268,29 +146,27 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 36,
-    paddingBottom: 40,
+    justifyContent: 'center',
+    padding: 24,
   },
   header: {
     alignItems: 'center',
     marginBottom: 24,
   },
-  logo: {
-    width: 90,
-    height: 90,
-    marginBottom: 10,
-  },
-  brandTitle: {
-    color: Colors.primary,
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    marginBottom: 4,
+  iconCircle: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: Colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   title: {
     color: Colors.text,
-    fontSize: 22,
+    fontSize: 26,
     fontWeight: 'bold',
     textAlign: 'center',
   },
@@ -299,106 +175,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 6,
     textAlign: 'center',
-    maxWidth: 320,
-    lineHeight: 20,
   },
-  formCard: {
+  form: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 420,
     alignSelf: 'center',
     backgroundColor: Colors.surface,
+    padding: 24,
     borderRadius: 20,
-    padding: 22,
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  sectionBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.secondary,
-    color: Colors.secondaryTextOn,
-    fontSize: 13,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    lineHeight: 24,
-    marginRight: 8,
-  },
-  sectionTitle: {
-    color: Colors.text,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  currencySection: {
-    marginBottom: 16,
-  },
-  currencyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  currencyLabel: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  currencyList: {
-    flexDirection: 'row',
-  },
-  currencyChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: Colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginRight: 8,
-  },
-  currencyChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  currencyChipText: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  currencyChipTextActive: {
-    color: Colors.primaryTextOn,
-    fontWeight: 'bold',
+  btn: {
+    marginTop: 8,
   },
   errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: 'rgba(255, 59, 48, 0.15)',
     borderWidth: 1,
     borderColor: Colors.danger,
     borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
-  },
-  errorIcon: {
-    fontSize: 16,
-    marginRight: 8,
+    padding: 10,
+    marginBottom: 14,
   },
   errorText: {
     color: '#ff6b6b',
     fontSize: 13,
-    flex: 1,
-  },
-  registerBtn: {
-    marginTop: 8,
+    textAlign: 'center',
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 20,
+    marginTop: 22,
   },
   footerText: {
     color: Colors.textMuted,

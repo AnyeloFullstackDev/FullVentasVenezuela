@@ -1,20 +1,17 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
-import { Empresa, RegistroOwnerParams } from '@/types/database.types';
+import { Profile, AuthCredentials } from '@/types/database.types';
 
 type AuthContextType = {
   user: User | null;
   session: Session | null;
-  empresaId: string | null;
-  nombreEmpresa: string | null;
-  empresa: Empresa | null;
-  rol: 'admin' | 'operador' | null;
+  profile: Profile | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (params: RegistroOwnerParams) => Promise<{ error: Error | null; successMessage?: string }>;
+  signUp: (credentials: AuthCredentials) => Promise<{ error: Error | null; user?: User | null }>;
   signOut: () => Promise<void>;
-  refrescarEmpresa: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
@@ -22,10 +19,7 @@ const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [empresaId, setEmpresaId] = useState<string | null>(null);
-  const [nombreEmpresa, setNombreEmpresa] = useState<string | null>(null);
-  const [empresa, setEmpresa] = useState<Empresa | null>(null);
-  const [rol, setRol] = useState<'admin' | 'operador' | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -34,7 +28,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        cargarDatosEmpresa(session.user.id);
+        cargarPerfil(session.user.id);
       } else {
         setLoading(false);
       }
@@ -45,12 +39,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        cargarDatosEmpresa(session.user.id);
+        cargarPerfil(session.user.id);
       } else {
-        setEmpresaId(null);
-        setNombreEmpresa(null);
-        setEmpresa(null);
-        setRol(null);
+        setProfile(null);
         setLoading(false);
       }
     });
@@ -60,185 +51,79 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
-  const cargarDatosEmpresa = async (userId: string) => {
+  const cargarPerfil = async (userId: string) => {
     try {
-      // Consultar la relación de usuario con su empresa
-      const { data: usuarioEmpresa, error: errRelacion } = await supabase
-        .from('usuarios_empresa')
-        .select('empresa_id, rol, activo')
-        .eq('user_id', userId)
-        .eq('activo', true)
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
         .maybeSingle();
 
-      if (errRelacion) {
-        console.warn('Error al consultar usuarios_empresa:', errRelacion.message);
+      if (error) {
+        console.warn('Error al cargar perfil de usuario:', error.message);
       }
-
-      if (usuarioEmpresa?.empresa_id) {
-        setEmpresaId(usuarioEmpresa.empresa_id);
-        setRol(usuarioEmpresa.rol as 'admin' | 'operador');
-
-        // Consultar los datos de la empresa
-        const { data: datosEmpresa, error: errEmpresa } = await supabase
-          .from('empresa')
-          .select('*')
-          .eq('id', usuarioEmpresa.empresa_id)
-          .maybeSingle();
-
-        if (datosEmpresa && !errEmpresa) {
-          setEmpresa(datosEmpresa);
-          setNombreEmpresa(datosEmpresa.nombre);
-        }
+      if (data) {
+        setProfile(data);
       }
     } catch (e) {
-      console.warn('Excepción al cargar empresa:', e);
+      console.warn('Excepción al cargar perfil:', e);
     } finally {
       setLoading(false);
     }
   };
 
-  const refrescarEmpresa = async () => {
+  const refreshProfile = async () => {
     if (user?.id) {
-      await cargarDatosEmpresa(user.id);
+      await cargarPerfil(user.id);
     }
   };
 
   const signIn = async (email: string, password: string) => {
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      setLoading(false);
-    }
-    return { error };
-  };
-
-  const signUp = async (params: RegistroOwnerParams) => {
-    setLoading(true);
-    const {
-      email,
-      password,
-      nombreEmpresa,
-      identificacionFiscal,
-      telefono,
-      emailEmpresa,
-      direccion,
-      monedaPrincipal = 'USD',
-    } = params;
-
-    // 1. Registro de usuario (Owner) en Supabase Auth
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          nombre_empresa: nombreEmpresa.trim(),
-          rol: 'admin',
-        },
-      },
-    });
-
-    if (authError) {
-      setLoading(false);
-      return { error: authError };
-    }
-
-    const newUser = authData.user;
-    if (!newUser) {
-      setLoading(false);
-      return { error: new Error('No se pudo crear el usuario.') };
-    }
-
     try {
-      // 2. Crear el registro en la tabla `empresa`
-      const { data: empresaCreada, error: errorEmpresa } = await supabase
-        .from('empresa')
-        .insert([
-          {
-            nombre: nombreEmpresa.trim(),
-            identificacion_fiscal: identificacionFiscal?.trim() || null,
-            telefono: telefono?.trim() || null,
-            email: emailEmpresa?.trim() || email.trim(),
-            direccion: direccion?.trim() || null,
-            moneda_principal: monedaPrincipal.trim().toUpperCase(),
-            activa: true,
-          },
-        ])
-        .select()
-        .single();
-
-      if (errorEmpresa) {
-        console.error('Error al insertar en tabla empresa:', errorEmpresa);
-        setLoading(false);
-        return { error: errorEmpresa };
-      }
-
-      // 3. Vincular al Owner como administrador en `usuarios_empresa`
-      const { error: errorUsuarioEmpresa } = await supabase
-        .from('usuarios_empresa')
-        .insert([
-          {
-            user_id: newUser.id,
-            empresa_id: empresaCreada.id,
-            rol: 'admin',
-            activo: true,
-          },
-        ]);
-
-      if (errorUsuarioEmpresa) {
-        console.error('Error al vincular en usuarios_empresa:', errorUsuarioEmpresa);
-      }
-
-      // 4. Crear ubicación principal por defecto (para depósitos)
-      const { data: ubicacionCreada } = await supabase
-        .from('ubicacion_depositos')
-        .insert([
-          {
-            empresa_id: empresaCreada.id,
-            nombre: 'Sede Principal',
-            direccion: direccion?.trim() || null,
-            activa: true,
-          },
-        ])
-        .select()
-        .single();
-
-      // 5. Crear depósito principal por defecto
-      if (ubicacionCreada) {
-        await supabase.from('depositos').insert([
-          {
-            empresa_id: empresaCreada.id,
-            ubicacion_id: ubicacionCreada.id,
-            nombre: 'Depósito General',
-            codigo: 'DEP-01',
-            descripcion: 'Depósito principal inicial de la empresa',
-            activo: true,
-          },
-        ]);
-      }
-
-      // Actualizar estado local
-      setEmpresaId(empresaCreada.id);
-      setNombreEmpresa(empresaCreada.nombre);
-      setEmpresa(empresaCreada);
-      setRol('admin');
-
-      setLoading(false);
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) throw error;
       return { error: null };
     } catch (err: any) {
-      console.error('Error durante la configuración inicial de la empresa:', err);
       setLoading(false);
       return { error: err };
     }
   };
 
+  const signUp = async ({ email, password, fullName }: AuthCredentials) => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            full_name: fullName?.trim(),
+          },
+        },
+      });
+
+      if (error) throw error;
+      return { error: null, user: data.user };
+    } catch (err: any) {
+      setLoading(false);
+      return { error: err, user: null };
+    }
+  };
+
   const signOut = async () => {
     setLoading(true);
-    await supabase.auth.signOut();
-    setEmpresaId(null);
-    setNombreEmpresa(null);
-    setEmpresa(null);
-    setRol(null);
-    setLoading(false);
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      setUser(null);
+      setSession(null);
+      setProfile(null);
+      setLoading(false);
+    }
   };
 
   return (
@@ -246,15 +131,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       value={{
         user,
         session,
-        empresaId,
-        nombreEmpresa,
-        empresa,
-        rol,
+        profile,
         loading,
         signIn,
         signUp,
         signOut,
-        refrescarEmpresa,
+        refreshProfile,
       }}
     >
       {children}

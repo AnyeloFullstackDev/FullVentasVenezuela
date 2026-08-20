@@ -1,27 +1,32 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
-import { supabase } from './supabase';
-import { MovimientoInventario } from '@/types/database.types';
+import { QueueAction } from '@/types/database.types';
 
-const QUEUE_KEY = '@offline_inventory_queue';
+const QUEUE_KEY = '@offline_action_queue';
 
 /**
- * Guarda un movimiento de inventario en la cola local si no hay conexión
+ * Encola una acción offline genérica para sincronizar más tarde
  */
-export async function encolarMovimientoOffline(movimiento: MovimientoInventario): Promise<void> {
+export async function enqueueOfflineAction(action: Omit<QueueAction, 'id' | 'createdAt' | 'synced'>): Promise<void> {
   try {
-    const colaActual = await obtenerColaPendiente();
-    colaActual.push({ ...movimiento, sincronizado: false });
-    await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(colaActual));
+    const queue = await getOfflineQueue();
+    const newItem: QueueAction = {
+      ...action,
+      id: `offline_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      createdAt: new Date().toISOString(),
+      synced: false,
+    };
+    queue.push(newItem);
+    await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch (error) {
-    console.error('Error al guardar en cola offline:', error);
+    console.error('Error al encolar acción offline:', error);
   }
 }
 
 /**
- * Obtiene todos los movimientos pendientes de sincronizar
+ * Obtiene todas las acciones pendientes de sincronización
  */
-export async function obtenerColaPendiente(): Promise<MovimientoInventario[]> {
+export async function getOfflineQueue(): Promise<QueueAction[]> {
   try {
     const raw = await AsyncStorage.getItem(QUEUE_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -32,55 +37,25 @@ export async function obtenerColaPendiente(): Promise<MovimientoInventario[]> {
 }
 
 /**
- * Sincroniza la cola local enviando los registros pendientes a Supabase
+ * Limpia o actualiza la cola tras procesar las acciones
  */
-export async function sincronizarColaOffline(): Promise<{ sincronizados: number; errores: number }> {
-  const cola = await obtenerColaPendiente();
-  if (cola.length === 0) return { sincronizados: 0, errores: 0 };
-
-  const pendientesRestantes: MovimientoInventario[] = [];
-  let sincronizados = 0;
-  let errores = 0;
-
-  for (const item of cola) {
-    try {
-      const { error } = await supabase.from('movimientos_inventario').insert({
-        empresa_id: item.empresa_id,
-        articulo_id: item.articulo_id,
-        tipo: item.tipo,
-        cantidad: item.cantidad,
-        motivo: item.motivo,
-        usuario_id: item.usuario_id,
-        fecha: item.fecha,
-      });
-
-      if (error) {
-        pendientesRestantes.push(item);
-        errores++;
-      } else {
-        sincronizados++;
-      }
-    } catch {
-      pendientesRestantes.push(item);
-      errores++;
-    }
+export async function setOfflineQueue(queue: QueueAction[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  } catch (error) {
+    console.error('Error al actualizar cola offline:', error);
   }
-
-  await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(pendientesRestantes));
-  return { sincronizados, errores };
 }
 
 /**
- * Listener que escucha cambios de red y sincroniza automáticamente al recuperar conexión
+ * Listener que detecta reconexión a Internet
  */
-export function inicializarListenerOffline(onSync?: (result: { sincronizados: number; errores: number }) => void) {
+export function initializeOfflineListener(onOnline?: () => void) {
   return NetInfo.addEventListener(state => {
     if (state.isConnected && state.isInternetReachable) {
-      sincronizarColaOffline().then(res => {
-        if (res.sincronizados > 0 && onSync) {
-          onSync(res);
-        }
-      });
+      if (onOnline) {
+        onOnline();
+      }
     }
   });
 }

@@ -1,50 +1,102 @@
-# Welcome to your Expo app 👋
+# 🚀 Expo + Supabase + Offline Boilerplate
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Plantilla base universal y modular lista para producción construida con **React Native (Expo SDK 54)**, **Expo Router**, **Supabase (Auth & Database con SecureStore)**, **Sistema Offline-First** y **Componentes de UI Reutilizables**.
 
-## Get started
+---
 
-1. Install dependencies
+## 🌟 Características Principales
 
-   ```bash
-   npm install
-   ```
+* ⚡ **Expo SDK 54 + React 19 + React Native 0.81**: Entorno moderno, rápido y compatible con TypeScript.
+* 🗂️ **Expo Router (File-based Routing)**: Arquitectura organizada con grupos protegidos `(auth)` y `(tabs)`.
+* 🔐 **Autenticación con Supabase**:
+  * Registro y Login con validación y estados de carga.
+  * Persistencia segura de tokens de sesión con `expo-secure-store`.
+  * Contexto global [`AuthContext`](file:///c:/Users/innov/proyectos/StickerSmash/context/AuthContext.tsx) con métodos de sesión y perfil.
+* 📶 **Arquitectura Offline-First**:
+  * Detección de conectividad en tiempo real (`@react-native-community/netinfo`).
+  * Banner global animado de estado de red ([`OfflineBanner`](file:///c:/Users/innov/proyectos/StickerSmash/components/ui/OfflineBanner.tsx)).
+  * Cola genérica persistente de acciones offline ([`offlineQueue`](file:///c:/Users/innov/proyectos/StickerSmash/services/offlineQueue.ts)).
+* 🎨 **Sistema de Diseño y UI Components**:
+  * Paleta de colores centralizada con modo oscuro ([`colors.ts`](file:///c:/Users/innov/proyectos/StickerSmash/constants/colors.ts)).
+  * Componentes reutilizables listos para usar: [`Button`](file:///c:/Users/innov/proyectos/StickerSmash/components/ui/Button.tsx), [`Input`](file:///c:/Users/innov/proyectos/StickerSmash/components/ui/Input.tsx), etc.
+* 📦 **Script SQL Base de Supabase**:
+  * Esquema inicial con tabla `profiles`, trigger automático al registrarse y políticas RLS en [`db.sql`](file:///c:/Users/innov/proyectos/StickerSmash/db.sql).
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## 📁 Estructura del Proyecto
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+├── app/                      # Rutas y vistas (Expo Router)
+│   ├── (auth)/               # Pantallas de autenticación (Login, Registro)
+│   ├── (tabs)/               # Pantallas principales con barra de navegación
+│   ├── _layout.tsx           # Layout raíz con AuthProvider y redirección protegida
+│   └── +not-found.tsx        # Pantalla 404
+├── assets/                   # Iconos e imágenes del sistema
+├── components/               # Componentes compartidos
+│   └── ui/                   # Button, Input, OfflineBanner
+├── constants/                # Constantes globales (colores y temas)
+├── context/                  # Contextos de React (AuthContext)
+├── services/                 # Clientes y servicios (Supabase, offlineQueue)
+├── types/                    # Definiciones TypeScript y tipos de Supabase
+├── db.sql                    # Script SQL para inicializar Supabase
+├── .env.example              # Variables de entorno de plantilla
+├── app.json                  # Configuración de Expo
+└── package.json
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-## Learn more
+## 🛠️ Cómo Iniciar un Nuevo Proyecto desde esta Rama
 
-To learn more about developing your project with Expo, look at the following resources:
+### 1. Clonar la rama `boilerplate` para tu nuevo proyecto
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+# Clona únicamente la rama boilerplate en una carpeta nueva:
+git clone -b boilerplate <URL_DE_TU_REPOSITORIO> mi-nuevo-proyecto
 
-## Join the community
+# Entra en la carpeta del nuevo proyecto
+cd mi-nuevo-proyecto
 
-Join our community of developers creating universal apps.
+# (Opcional) Inicializa un nuevo repositorio git limpio
+rm -rf .git
+git init
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### 2. Instalar dependencias
+
+```bash
+npm install
+```
+
+### 3. Configurar variables de entorno
+
+Copia el archivo [`.env.example`](file:///c:/Users/innov/proyectos/StickerSmash/.env.example) a `.env`:
+
+```bash
+cp .env.example .env
+```
+
+Edita `.env` con tus credenciales de Supabase:
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key-de-supabase
+```
+
+### 4. Configurar la Base de Datos
+
+1. Abre tu panel de [Supabase](https://supabase.com).
+2. Ve al **SQL Editor**.
+3. Copia y ejecuta el contenido del archivo [`db.sql`](file:///c:/Users/innov/proyectos/StickerSmash/db.sql).
+
+### 5. Iniciar la aplicación
+
+```bash
+# Iniciar servidor de desarrollo
+npm run start
+
+# O directamente en tu plataforma preferida
+npm run android
+npm run ios
+npm run web
+```

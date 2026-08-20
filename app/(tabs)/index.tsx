@@ -1,39 +1,37 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, ScrollView, Alert, Image } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, Alert } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
-import { registrarSalidaInventario } from '@/services/articulosService';
+import { enqueueOfflineAction, getOfflineQueue } from '@/services/offlineQueue';
 import Button from '@/components/ui/Button';
 import { Colors } from '@/constants/colors';
 
-const LogoImage = require('@/assets/logos/logo.png');
-
-export default function Index() {
-  const { user, nombreEmpresa, empresaId, empresa } = useAuth();
+export default function HomeScreen() {
+  const { user, profile } = useAuth();
   const [loadingAction, setLoadingAction] = useState(false);
+  const [queueCount, setQueueCount] = useState<number | null>(null);
 
-  const handleTestSalidaOffline = async () => {
+  const handleTestOfflineQueue = async () => {
     setLoadingAction(true);
     try {
-      const res = await registrarSalidaInventario({
-        empresa_id: empresaId || 'empresa_demo',
-        articulo_id: 'art_123',
-        tipo: 'salida',
-        cantidad: 1,
-        motivo: 'Venta rápida (Prueba)',
-        usuario_id: user?.id || 'usr_demo',
-        fecha: new Date().toISOString(),
+      await enqueueOfflineAction({
+        type: 'DEMO_ACTION',
+        payload: {
+          timestamp: new Date().toISOString(),
+          userId: user?.id || 'demo_user',
+          note: 'Acción de prueba desde el panel de inicio',
+        },
       });
 
-      if (res.offline) {
-        Alert.alert(
-          '💾 Guardado Offline',
-          'No hay conexión a internet. La salida se guardó en la cola local de tu teléfono y se sincronizará automáticamente al reconectar.'
-        );
-      } else {
-        Alert.alert('✅ Éxito', 'Salida registrada directamente en Supabase.');
-      }
+      const queue = await getOfflineQueue();
+      setQueueCount(queue.length);
+
+      Alert.alert(
+        '💾 Cola Offline Actualizada',
+        `Se ha guardado una acción en la cola local. Total elementos en cola: ${queue.length}`
+      );
     } catch (e: any) {
-      Alert.alert('Aviso', e.message || 'Error al procesar movimiento.');
+      Alert.alert('Aviso', e.message || 'Error al procesar acción.');
     } finally {
       setLoadingAction(false);
     }
@@ -42,23 +40,50 @@ export default function Index() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.headerCard}>
-        <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
-        <Text style={styles.welcomeText}>Panel de Control</Text>
-        <Text style={styles.companyTitle}>{nombreEmpresa || 'FullVentasVenezuela'}</Text>
-        <View style={styles.planBadge}>
-          <Text style={styles.planText}>
-            Moneda: {empresa?.moneda_principal || 'USD'}
-          </Text>
+        <View style={styles.iconContainer}>
+          <Ionicons name="rocket-outline" size={48} color={Colors.primary} />
+        </View>
+        <Text style={styles.welcomeText}>¡Bienvenido al Boilerplate!</Text>
+        <Text style={styles.userTitle}>{profile?.full_name || user?.email || 'Usuario'}</Text>
+        
+        <View style={styles.badge}>
+          <Ionicons name="shield-checkmark-outline" size={14} color={Colors.secondaryLight} />
+          <Text style={styles.badgeText}>Sesión Activa & Protegida</Text>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>🛠️ Módulos Preconfigurados</Text>
+        <View style={styles.featureRow}>
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={styles.featureText}>Expo SDK 54 + Expo Router</Text>
+        </View>
+        <View style={styles.featureRow}>
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={styles.featureText}>Supabase Auth con SecureStore</Text>
+        </View>
+        <View style={styles.featureRow}>
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={styles.featureText}>Detección de red y cola Offline</Text>
+        </View>
+        <View style={styles.featureRow}>
+          <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
+          <Text style={styles.featureText}>Componentes UI y tema oscuro</Text>
         </View>
       </View>
 
       <View style={styles.actionsContainer}>
         <Button
-          title="📦 Probar Registro de Salida"
-          onPress={handleTestSalidaOffline}
+          title="⚡ Probar Cola Offline"
+          onPress={handleTestOfflineQueue}
           loading={loadingAction}
           style={styles.actionBtn}
         />
+        {queueCount !== null && (
+          <Text style={styles.queueInfoText}>
+            Elementos pendientes en cola local: {queueCount}
+          </Text>
+        )}
       </View>
     </ScrollView>
   );
@@ -77,29 +102,36 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 20,
     padding: 24,
-    marginBottom: 20,
+    marginBottom: 16,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  logo: {
+  iconContainer: {
     width: 80,
     height: 80,
+    borderRadius: 40,
+    backgroundColor: Colors.surfaceLight,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 12,
   },
   welcomeText: {
     color: Colors.textMuted,
     fontSize: 14,
   },
-  companyTitle: {
-    color: Colors.primary,
-    fontSize: 22,
+  userTitle: {
+    color: Colors.text,
+    fontSize: 20,
     fontWeight: 'bold',
     marginVertical: 4,
     textAlign: 'center',
   },
-  planBadge: {
-    backgroundColor: Colors.surfaceLight,
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(92, 107, 192, 0.15)',
     borderWidth: 1,
     borderColor: Colors.secondary,
     paddingHorizontal: 12,
@@ -107,17 +139,49 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 8,
   },
-  planText: {
+  badgeText: {
     color: Colors.secondaryLight,
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  card: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  sectionTitle: {
+    color: Colors.text,
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginBottom: 12,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 4,
+  },
+  featureText: {
+    color: Colors.textMuted,
+    fontSize: 14,
   },
   actionsContainer: {
     width: '100%',
-    maxWidth: 380,
-    marginTop: 10,
+    maxWidth: 420,
+    marginTop: 4,
   },
   actionBtn: {
-    marginBottom: 10,
+    marginBottom: 8,
+  },
+  queueInfoText: {
+    color: Colors.primaryLight,
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 4,
   },
 });

@@ -6,15 +6,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Image,
 } from 'react-native';
 import { Link } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { Colors } from '@/constants/colors';
-
-const LogoImage = require('@/assets/logos/logo.png');
 
 export default function LoginScreen() {
   const { signIn, loading } = useAuth();
@@ -42,15 +40,17 @@ export default function LoginScreen() {
     >
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.title}>FullVentasVenezuela</Text>
-          <Text style={styles.subtitle}>Sistema de Gestión de Ventas e Inventario</Text>
+          <View style={styles.iconCircle}>
+            <Ionicons name="sparkles" size={40} color={Colors.primary} />
+          </View>
+          <Text style={styles.title}>Bienvenido</Text>
+          <Text style={styles.subtitle}>Inicia sesión para acceder a tu cuenta</Text>
         </View>
 
         <View style={styles.form}>
           <Input
             label="Correo Electrónico"
-            placeholder="usuario@tuempresa.com"
+            placeholder="usuario@ejemplo.com"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -79,9 +79,9 @@ export default function LoginScreen() {
           />
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>¿No tienes una empresa registrada? </Text>
+            <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
             <Link href="/(auth)/register" style={styles.link}>
-              Registrar Owner
+              Crear cuenta
             </Link>
           </View>
         </View>
@@ -104,10 +104,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 28,
   },
-  logo: {
-    width: 110,
-    height: 110,
-    marginBottom: 14,
+  iconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: Colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   title: {
     color: Colors.text,
