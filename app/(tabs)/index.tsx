@@ -1,98 +1,123 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View, Text, ScrollView, Alert, Image } from 'react-native';
+import { useAuth } from '@/context/AuthContext';
+import { registrarSalidaInventario } from '@/services/articulosService';
+import Button from '@/components/ui/Button';
+import { Colors } from '@/constants/colors';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+const LogoImage = require('@/assets/logos/logo.png');
 
-export default function HomeScreen() {
+export default function Index() {
+  const { user, nombreEmpresa, empresaId, empresa } = useAuth();
+  const [loadingAction, setLoadingAction] = useState(false);
+
+  const handleTestSalidaOffline = async () => {
+    setLoadingAction(true);
+    try {
+      const res = await registrarSalidaInventario({
+        empresa_id: empresaId || 'empresa_demo',
+        articulo_id: 'art_123',
+        tipo: 'salida',
+        cantidad: 1,
+        motivo: 'Venta rápida (Prueba)',
+        usuario_id: user?.id || 'usr_demo',
+        fecha: new Date().toISOString(),
+      });
+
+      if (res.offline) {
+        Alert.alert(
+          '💾 Guardado Offline',
+          'No hay conexión a internet. La salida se guardó en la cola local de tu teléfono y se sincronizará automáticamente al reconectar.'
+        );
+      } else {
+        Alert.alert('✅ Éxito', 'Salida registrada directamente en Supabase.');
+      }
+    } catch (e: any) {
+      Alert.alert('Aviso', e.message || 'Error al procesar movimiento.');
+    } finally {
+      setLoadingAction(false);
+    }
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.headerCard}>
+        <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
+        <Text style={styles.welcomeText}>Panel de Control</Text>
+        <Text style={styles.companyTitle}>{nombreEmpresa || 'FullVentasVenezuela'}</Text>
+        <View style={styles.planBadge}>
+          <Text style={styles.planText}>
+            Moneda: {empresa?.moneda_principal || 'USD'}
+          </Text>
+        </View>
+      </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <View style={styles.actionsContainer}>
+        <Button
+          title="📦 Probar Registro de Salida"
+          onPress={handleTestSalidaOffline}
+          loading={loadingAction}
+          style={styles.actionBtn}
+        />
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: {
+    flexGrow: 1,
+    backgroundColor: Colors.background,
     alignItems: 'center',
-    gap: 8,
+    padding: 20,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  headerCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: Colors.surface,
+    borderRadius: 20,
+    padding: 24,
+    marginBottom: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  logo: {
+    width: 80,
+    height: 80,
+    marginBottom: 12,
+  },
+  welcomeText: {
+    color: Colors.textMuted,
+    fontSize: 14,
+  },
+  companyTitle: {
+    color: Colors.primary,
+    fontSize: 22,
+    fontWeight: 'bold',
+    marginVertical: 4,
+    textAlign: 'center',
+  },
+  planBadge: {
+    backgroundColor: Colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: Colors.secondary,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
+    marginTop: 8,
+  },
+  planText: {
+    color: Colors.secondaryLight,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  actionsContainer: {
+    width: '100%',
+    maxWidth: 380,
+    marginTop: 10,
+  },
+  actionBtn: {
+    marginBottom: 10,
   },
 });
