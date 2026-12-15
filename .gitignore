@@ -1,0 +1,188 @@
+# ============================================================================
+# .gitignore — FullVentasVenezuela (Expo / Next.js / Node.js / Python)
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# 1. Variables de entorno, secretos, llaves y certificados (TODOS los .env*)
+# ----------------------------------------------------------------------------
+.env
+.env*
+*.env
+*.env.*
+.envrc
+secrets/
+.secrets/
+*.secret
+*.secrets
+*.pem
+*.key
+*.crt
+*.cer
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.enc
+*.gpg
+*.asc
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*credentials*.json
+*firebase-adminsdk*.json
+
+# ----------------------------------------------------------------------------
+# 2. Base de datos, migraciones, dumps y archivos SQL
+# ----------------------------------------------------------------------------
+supabase/
+migrations/
+prisma/migrations/
+drizzle/
+db/
+database/
+*.sql
+*.SQL
+*.sql.*
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+*.mdb
+*.dump
+*.bak
+*.backup
+dump.rdb
+
+# ----------------------------------------------------------------------------
+# 3. Agentes de IA, skills, reglas y configuración local de asistentes
+# ----------------------------------------------------------------------------
+.agents/
+.claude/
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.gemini/
+.codex/
+.aider*
+.continue/
+.copilot/
+.cline/
+.clinerules
+.roo/
+.mcp.json
+.github/copilot-instructions.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+CODEX.md
+
+# ----------------------------------------------------------------------------
+# 4. Dependencias y entornos virtuales (Node / Python)
+# ----------------------------------------------------------------------------
+node_modules/
+.pnp
+.pnp.js
+.yarn/cache/
+.yarn/unplugged/
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ----------------------------------------------------------------------------
+# 5. Expo / React Native / Android / iOS / Next.js / Builds
+# ----------------------------------------------------------------------------
+.expo/
+.expo-shared/
+dist/
+build/
+out/
+web-build/
+.next/
+.vercel/
+.turbo/
+expo-env.d.ts
+next-env.d.ts
+*.tsbuildinfo
+.kotlin/
+*.orig.*
+.metro-health-check*
+/ios
+/android
+*.apk
+*.aab
+*.ipa
+*.hprof
+
+# ----------------------------------------------------------------------------
+# 6. Almacenamiento local, archivos subidos, caché y pesos de modelos IA
+# ----------------------------------------------------------------------------
+storage/
+uploads/
+media-server/storage/
+*.webp
+*.WEBP
+*.bin
+*.onnx
+*.pt
+*.safetensors
+*.gguf
+
+# ----------------------------------------------------------------------------
+# 7. Logs, reportes de pruebas/cobertura y archivos temporales
+# ----------------------------------------------------------------------------
+logs/
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.*
+lerna-debug.*
+coverage/
+.nyc_output/
+tmp/
+temp/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# ----------------------------------------------------------------------------
+# 8. Sistema operativo e IDEs
+# ----------------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.iml
+*.sublime-workspace
+
+# ----------------------------------------------------------------------------
+# 9. Documentación interna y copias locales
+# ----------------------------------------------------------------------------
+docs/*.md
+app-example/
+README copy.md

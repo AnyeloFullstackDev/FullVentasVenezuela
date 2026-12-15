@@ -1,0 +1,15 @@
+# Excluir servicios de backend, SQL, documentación y archivos locales del build EAS Android/iOS
+bot-gateway/
+voice-service/
+web-store/
+media-server/
+supabase/
+docs/
+.agents/
+.claude/
+.vscode/
+db.sql
+README copy.md
+*.log
+.env
+.env*.local
