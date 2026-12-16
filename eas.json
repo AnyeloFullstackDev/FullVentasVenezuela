@@ -21,7 +21,7 @@
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_k83YVT1-l69mMyj2BE9jaA_XL1TVy6m",
         "EXPO_PUBLIC_WEB_STORE_URL": "https://fullventasvenezuela.com",
         "EXPO_PUBLIC_BILLING_WEB_URL": "https://pagos.fullventasvenezuela.com",
-        "EXPO_PUBLIC_MEDIA_SERVER_URL": "https://media.fullventasvenezuela.com"
+        "EXPO_PUBLIC_MEDIA_SERVER_URL": "https://pagos.fullventasvenezuela.com"
       }
     },
     "production": {
@@ -34,7 +34,7 @@
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_k83YVT1-l69mMyj2BE9jaA_XL1TVy6m",
         "EXPO_PUBLIC_WEB_STORE_URL": "https://fullventasvenezuela.com",
         "EXPO_PUBLIC_BILLING_WEB_URL": "https://pagos.fullventasvenezuela.com",
-        "EXPO_PUBLIC_MEDIA_SERVER_URL": "https://media.fullventasvenezuela.com"
+        "EXPO_PUBLIC_MEDIA_SERVER_URL": "https://pagos.fullventasvenezuela.com"
       }
     }
   },
