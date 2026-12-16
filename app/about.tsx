@@ -69,7 +69,7 @@ const CAPABILITIES: FeatureItem[] = [
     icon: 'ribbon-outline',
     title: 'Control de plan y cuotas',
     description:
-      'Inicia con 15 días de prueba gratuita y monitorea en todo momento tu plan, vencimiento y uso de artículos, depósitos y usuarios.',
+      'Inicia con 30 días de prueba gratuita (con ventas y escáner de código de barras incluidos) y monitorea en todo momento tu plan, vencimiento y uso de artículos, depósitos y usuarios.',
   },
 ];
 
@@ -79,7 +79,7 @@ export default function AboutScreen() {
       <View style={styles.container}>
         <View style={styles.heroCard}>
           <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.title}>FullVentasVenezuela</Text>
+          <Text style={styles.title}>Full Ventas Venezuela</Text>
           <View style={styles.versionBadge}>
             <Text style={styles.versionText}>Versión 1.0.0</Text>
           </View>
