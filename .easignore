@@ -13,3 +13,5 @@ README copy.md
 *.log
 .env
 .env*.local
+*service-account*.json
+*firebase-adminsdk*.json

@@ -11,6 +11,12 @@ import PedidosWebToast from '@/components/ui/PedidosWebToast';
 import AppAlertHost from '@/components/ui/AppAlertHost';
 import Button from '@/components/ui/Button';
 import { Colors, Radius, Shadows } from '@/constants/colors';
+import {
+  configurarManejadorNotificacionesPush,
+  suscribirAperturaNotificacionPedidos,
+} from '@/services/pushNotificationsService';
+
+configurarManejadorNotificacionesPush();
 
 function InitialLayout() {
   const { session, loading, membershipStatus, authError, refrescarEmpresa, signOut } = useAuth();
@@ -31,6 +37,13 @@ function InitialLayout() {
       router.replace('/(tabs)');
     }
   }, [session, loading, membershipStatus, segments, router]);
+
+  useEffect(() => {
+    if (loading || !session || membershipStatus !== 'active') return;
+    return suscribirAperturaNotificacionPedidos(() => {
+      router.push('/pedidos-web');
+    });
+  }, [loading, session, membershipStatus, router]);
 
   if (loading || (session && membershipStatus === 'loading')) {
     return (

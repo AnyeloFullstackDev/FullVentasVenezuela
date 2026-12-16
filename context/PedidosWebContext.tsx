@@ -6,6 +6,10 @@ import {
   prepararAudioNotificaciones,
   reproducirSonidoPedidoWeb,
 } from '@/services/soundService';
+import {
+  configurarManejadorNotificacionesPush,
+  registrarPushDispositivoActual,
+} from '@/services/pushNotificationsService';
 
 export type AlertaPedidoWeb = {
   id: string;
@@ -33,7 +37,7 @@ const PedidosWebContext = createContext<PedidosWebContextType>({
 });
 
 export function PedidosWebProvider({ children }: { children: React.ReactNode }) {
-  const { session, empresaId, membershipStatus } = useAuth();
+  const { session, user, empresaId, membershipStatus } = useAuth();
   const [pendientesCount, setPendientesCount] = useState(0);
   const [alertaActiva, setAlertaActiva] = useState<AlertaPedidoWeb | null>(null);
   const [realtimeVersion, setRealtimeVersion] = useState(0);
@@ -52,7 +56,14 @@ export function PedidosWebProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     prepararAudioNotificaciones();
+    configurarManejadorNotificacionesPush();
   }, []);
+
+  // Registrar dispositivo en Supabase para recibir notificaciones push nativas con la APK cerrada
+  useEffect(() => {
+    if (!activo || !empresaId || !user?.id) return;
+    void registrarPushDispositivoActual();
+  }, [activo, empresaId, user?.id]);
 
   useEffect(() => {
     if (!activo || !empresaId) {
