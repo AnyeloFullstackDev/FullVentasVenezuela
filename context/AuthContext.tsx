@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
 import { limpiarColaUsuario, purgarColaHeredada } from '@/services/offlineQueue';
+import { desactivarPushDispositivoActual } from '@/services/pushNotificationsService';
 import { getEstadoSuscripcion } from '@/services/suscripcionesService';
 import {
   Empresa,
@@ -607,6 +608,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const currentEmpresaId = empresaId ?? activeIdentityRef.current.empresaId;
 
     try {
+      // Desactivar notificaciones push de este teléfono antes de invalidar el JWT
+      await desactivarPushDispositivoActual();
       // Limpiar cola privada local del usuario en dispositivos compartidos
       if (currentUserId && currentEmpresaId) {
         await limpiarColaUsuario(currentUserId, currentEmpresaId);
