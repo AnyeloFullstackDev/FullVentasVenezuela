@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -9,11 +10,16 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
-import { getPlanesActivos } from '@/services/suscripcionesService';
+import {
+  crearEnlaceCheckoutSuscripcion,
+  getPlanesActivos,
+} from '@/services/suscripcionesService';
 import { PlanComercial } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import { notifyMessage } from '@/components/ui/confirmAction';
 import { Colors, Radius, Shadows } from '@/constants/colors';
+
+const BILLING_WEB_URL = (process.env.EXPO_PUBLIC_BILLING_WEB_URL || '').trim().replace(/\/+$/, '');
 
 function formatFechaLocal(iso?: string | null): string {
   if (!iso) return '—';
@@ -59,12 +65,22 @@ export default function PaywallModal() {
     ? 'Tu período de prueba terminó. Elige un plan para continuar.'
     : 'Tu suscripción no está activa. Elige o renueva un plan para continuar.';
 
-  const handleSeleccionarPlan = (plan: PlanComercial) => {
-    notifyMessage(
-      `Plan ${plan.nombre}`,
-      `La activación de pagos está en integración conforme a las políticas de Google Play Billing y facturación verificada. ` +
-        `Una vez activado tu plan en servidor, pulsa "Verificar suscripción" para reanudar sin perder ningún dato.`
-    );
+  const handleSeleccionarPlan = async (plan: PlanComercial) => {
+    if (!BILLING_WEB_URL) {
+      notifyMessage(
+        `Plan ${plan.nombre}`,
+        `Gestiona y activa tu plan desde el portal web oficial de Full Ventas Venezuela. ` +
+          `Una vez activado en servidor, pulsa "Verificar suscripción" para reanudar sin perder ningún dato.`
+      );
+      return;
+    }
+    const targetUrl = await crearEnlaceCheckoutSuscripcion(BILLING_WEB_URL, plan.codigo);
+    Linking.openURL(targetUrl).catch(() => {
+      notifyMessage(
+        'No se pudo abrir el navegador',
+        `Abre manualmente el portal de pagos en tu navegador:\n${targetUrl}`
+      );
+    });
   };
 
   const handleVerificar = async () => {

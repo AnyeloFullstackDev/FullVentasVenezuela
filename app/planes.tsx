@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,11 +10,16 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
-import { getPlanesActivos } from '@/services/suscripcionesService';
+import {
+  crearEnlaceCheckoutSuscripcion,
+  getPlanesActivos,
+} from '@/services/suscripcionesService';
 import { PlanComercial } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import { notifyMessage } from '@/components/ui/confirmAction';
 import { Colors, Radius, Shadows } from '@/constants/colors';
+
+const BILLING_WEB_URL = (process.env.EXPO_PUBLIC_BILLING_WEB_URL || '').trim().replace(/\/+$/, '');
 
 function formatFechaLocal(iso?: string | null): string {
   if (!iso) return '—';
@@ -182,6 +188,14 @@ export default function PlanesScreen() {
                   IA: {plan.permite_ia_voz ? 'Texto + Voz' : plan.permite_ia_texto ? 'Texto' : 'No incluida'}
                   {plan.cuota_ia_mensual > 0 ? ` (${plan.cuota_ia_mensual}/mes)` : ''}
                 </Text>
+                <Text style={styles.planMeta}>
+                  Escáner de código de barras:{' '}
+                  {plan.permite_escaner_barras ? 'Incluido (Productos y Ventas)' : 'No incluido'}
+                </Text>
+                <Text style={styles.planMeta}>
+                  Tasa BCV automática:{' '}
+                  {plan.permite_tasa_bcv_auto ? 'Incluida (actualización diaria)' : 'Manual'}
+                </Text>
 
                 {esActual ? (
                   <View style={styles.currentBadge}>
@@ -191,12 +205,25 @@ export default function PlanesScreen() {
                   <Button
                     title={`Solicitar ${plan.nombre}`}
                     variant="outline"
-                    onPress={() =>
-                      notifyMessage(
-                        'Pasarela de pago en preparación',
-                        'El cambio de plan se habilitará mediante verificación oficial de pago (Google Play Billing en Android y pasarela verificada en Web).'
-                      )
-                    }
+                    onPress={async () => {
+                      if (!BILLING_WEB_URL) {
+                        notifyMessage(
+                          `Plan ${plan.nombre}`,
+                          'Abre el portal web oficial de Full Ventas Venezuela para completar el pago y activar tu suscripción.'
+                        );
+                        return;
+                      }
+                      const targetUrl = await crearEnlaceCheckoutSuscripcion(
+                        BILLING_WEB_URL,
+                        plan.codigo
+                      );
+                      Linking.openURL(targetUrl).catch(() => {
+                        notifyMessage(
+                          'No se pudo abrir el navegador',
+                          `Copia y abre manualmente esta dirección en tu navegador:\n${targetUrl}`
+                        );
+                      });
+                    }}
                     style={styles.planBtn}
                   />
                 ) : null}
