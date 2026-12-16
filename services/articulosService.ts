@@ -125,6 +125,7 @@ export async function crearProducto(
         empresa_id: producto.empresa_id,
         categoria_id: producto.categoria_id || null,
         sku: producto.sku?.trim().toUpperCase() || null,
+        codigo_barras: producto.codigo_barras?.trim().toUpperCase() || null,
         nombre: producto.nombre.trim(),
         descripcion: producto.descripcion?.trim() || null,
         unidad_medida: producto.unidad_medida.trim().toUpperCase(),
@@ -148,6 +149,7 @@ export async function actualizarProducto(
   cambios: {
     categoria_id?: string | null;
     sku?: string | null;
+    codigo_barras?: string | null;
     nombre?: string;
     descripcion?: string | null;
     unidad_medida?: string;
@@ -173,6 +175,9 @@ export async function actualizarProducto(
 
   if (cambios.categoria_id !== undefined) payload.categoria_id = cambios.categoria_id || null;
   if (cambios.sku !== undefined) payload.sku = cambios.sku?.trim().toUpperCase() || null;
+  if (cambios.codigo_barras !== undefined) {
+    payload.codigo_barras = cambios.codigo_barras?.trim().toUpperCase() || null;
+  }
   if (cambios.nombre !== undefined) payload.nombre = cambios.nombre.trim();
   if (cambios.descripcion !== undefined) {
     payload.descripcion = cambios.descripcion?.trim() || null;

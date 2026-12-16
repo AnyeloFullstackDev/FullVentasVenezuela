@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "FullVentasVenezuela",
+    "name": "Full Ventas Venezuela",
     "slug": "fullventasvenezuela",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -14,15 +14,18 @@
     "android": {
       "package": "com.fullventasvenezuela.app",
       "versionCode": 1,
+      "googleServicesFile": "./google-services.json",
       "allowBackup": false,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#24443F",
+        "backgroundColor": "#000C2F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -60,7 +63,25 @@
           "cameraPermission": "FullVentasVenezuela accede a la cámara para tomar fotografías de tus productos."
         }
       ],
-      "expo-asset"
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Full Ventas Venezuela accede a tu cámara para escanear códigos de barras en productos y ventas.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#000C2F",
+          "defaultChannel": "pedidos-web-v1",
+          "sounds": [
+            "./assets/sounds/venta_chime.wav"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
