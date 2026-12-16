@@ -113,6 +113,7 @@ export type Producto = {
   empresa_id: string;
   categoria_id?: string | null;
   sku?: string | null;
+  codigo_barras?: string | null;
   nombre: string;
   descripcion?: string | null;
   unidad_medida: string;
@@ -252,6 +253,7 @@ export type PlanComercial = {
   permite_ia_texto: boolean;
   permite_ia_voz: boolean;
   permite_tasa_bcv_auto?: boolean;
+  permite_escaner_barras?: boolean;
   cuota_ia_mensual: number;
   es_ilimitado_comercial: boolean;
   orden: number;
@@ -282,6 +284,7 @@ export type EstadoSuscripcion = {
     permite_ia_texto: boolean;
     permite_ia_voz: boolean;
     permite_tasa_bcv_auto?: boolean;
+    permite_escaner_barras?: boolean;
     cuota_ia_mensual: number;
   };
   uso?: {

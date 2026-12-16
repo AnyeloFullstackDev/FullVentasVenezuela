@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
 import { getProductos } from '@/services/articulosService';
@@ -34,6 +34,7 @@ import {
   TasaVigente,
   VentaConDetalles,
 } from '@/types/database.types';
+import BarcodeScannerModal from '@/components/ui/BarcodeScannerModal';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { confirmAction, notifyMessage } from '@/components/ui/confirmAction';
@@ -83,9 +84,12 @@ function buildRangeIso(rango: RangoReporte): { desde: string; hasta: string } {
 }
 
 export default function VentasScreen() {
-  const { empresaId, empresa, rol } = useAuth();
+  const { empresaId, empresa, rol, suscripcion } = useAuth();
+  const router = useRouter();
   const isAdmin = rol === 'admin';
   const moneda = empresa?.moneda_principal || 'USD';
+  const permiteEscaner = Boolean(suscripcion?.limites?.permite_escaner_barras);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   const [activeTab, setActiveTab] = useState<SectionTab>('pos');
   const [rango, setRango] = useState<RangoReporte>('hoy');
@@ -195,7 +199,8 @@ export default function VentasScreen() {
     return productos.filter(
       (p) =>
         p.nombre.toLowerCase().includes(term) ||
-        (p.sku || '').toLowerCase().includes(term)
+        (p.sku || '').toLowerCase().includes(term) ||
+        (p.codigo_barras || '').toLowerCase().includes(term)
     );
   }, [productos, busquedaProd]);
 
@@ -294,6 +299,117 @@ export default function VentasScreen() {
     setCart((prev) => prev.filter((item) => item.key !== key));
   };
 
+  const handleScanVentaBarcode = (rawCode: string): { ok: boolean; message: string } => {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) {
+      return { ok: false, message: 'Código de barras vacío.' };
+    }
+
+    // 1. Buscar coincidencia exacta en presentaciones (ej. bulto / caja con código propio)
+    const presMatch = presentaciones.find(
+      (pr) => pr.activa && (pr.codigo_barras || '').trim().toUpperCase() === code
+    );
+    if (presMatch) {
+      const prodDePres = productos.find((p) => p.id === presMatch.producto_id && p.activo);
+      if (prodDePres) {
+        const factor = presMatch.factor_conversion || 1;
+        const precioUnit =
+          presMatch.precio_venta !== null && presMatch.precio_venta !== undefined
+            ? presMatch.precio_venta
+            : Math.round(prodDePres.precio_base * factor * 100) / 100;
+        const itemKey = `${prodDePres.id}:${presMatch.id}`;
+
+        setCart((prev) => {
+          const idx = prev.findIndex((i) => i.key === itemKey);
+          if (idx >= 0) {
+            const copy = [...prev];
+            copy[idx] = { ...copy[idx], cantidad: copy[idx].cantidad + 1 };
+            return copy;
+          }
+          return [
+            ...prev,
+            {
+              key: itemKey,
+              producto_id: prodDePres.id,
+              presentacion_id: presMatch.id,
+              nombre_producto: prodDePres.nombre,
+              nombre_presentacion: presMatch.nombre,
+              unidad_medida: prodDePres.unidad_medida,
+              factor,
+              cantidad: 1,
+              precio_unitario_est: precioUnit,
+            },
+          ];
+        });
+        return {
+          ok: true,
+          message: `+1 ${prodDePres.nombre} (${presMatch.nombre}) · ${precioUnit.toFixed(2)} ${moneda}`,
+        };
+      }
+    }
+
+    // 2. Buscar coincidencia exacta en productos por `codigo_barras` o `sku`
+    const prodMatch = productos.find(
+      (p) =>
+        p.activo &&
+        ((p.codigo_barras || '').trim().toUpperCase() === code ||
+          (p.sku || '').trim().toUpperCase() === code)
+    );
+
+    if (!prodMatch) {
+      return {
+        ok: false,
+        message: `Código "${code}" no encontrado en tus productos activos.`,
+      };
+    }
+
+    const itemKey = `${prodMatch.id}:base`;
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.key === itemKey);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], cantidad: copy[idx].cantidad + 1 };
+        return copy;
+      }
+      return [
+        ...prev,
+        {
+          key: itemKey,
+          producto_id: prodMatch.id,
+          presentacion_id: null,
+          nombre_producto: prodMatch.nombre,
+          nombre_presentacion: null,
+          unidad_medida: prodMatch.unidad_medida,
+          factor: 1,
+          cantidad: 1,
+          precio_unitario_est: prodMatch.precio_base,
+        },
+      ];
+    });
+
+    return {
+      ok: true,
+      message: `+1 ${prodMatch.nombre} · ${prodMatch.precio_base.toFixed(2)} ${moneda}`,
+    };
+  };
+
+  const handleAbrirEscanerVenta = () => {
+    if (!permiteEscaner) {
+      confirmAction({
+        title: 'Escáner no disponible',
+        message:
+          'Tu plan actual no tiene activo el escáner de código de barras o tu suscripción venció. ¿Deseas ver los planes disponibles?',
+        confirmText: 'Ver planes',
+        cancelText: 'Cerrar',
+        onConfirm: () => {
+          router.push('/planes');
+        },
+      });
+      return;
+    }
+    setScannerVisible(true);
+  };
+
   const handleCobrarVenta = async () => {
     if (!empresaId) return;
     if (!depositoId) {
@@ -337,7 +453,7 @@ export default function VentasScreen() {
       notifyMessage(
         `Venta ${res.numero_venta} registrada`,
         `Total: ${res.total.toFixed(2)} ${moneda}` +
-          (moneda !== 'VES' ? `\nEquivalente: ${res.total_ves.toFixed(2)} Bs.` : '')
+        (moneda !== 'VES' ? `\nEquivalente: ${res.total_ves.toFixed(2)} Bs.` : '')
       );
       setActiveTab('historial');
     } catch (e: unknown) {
@@ -446,7 +562,31 @@ export default function VentasScreen() {
                   <>
                     {/* Selector de depósito y producto */}
                     <View style={styles.card}>
-                      <Text style={styles.cardHeading}>1. Seleccionar productos</Text>
+                      <View style={styles.cardHeadingRow}>
+                        <Text style={styles.cardHeading}>1. Seleccionar productos</Text>
+                        <TouchableOpacity
+                          style={[
+                            styles.scanVentaBtn,
+                            !permiteEscaner && styles.scanVentaBtnLocked,
+                          ]}
+                          onPress={handleAbrirEscanerVenta}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons
+                            name={permiteEscaner ? 'barcode-outline' : 'lock-closed-outline'}
+                            size={16}
+                            color={permiteEscaner ? '#FFFFFF' : Colors.textSecondary}
+                          />
+                          <Text
+                            style={[
+                              styles.scanVentaBtnText,
+                              !permiteEscaner && styles.scanVentaBtnTextLocked,
+                            ]}
+                          >
+                            {permiteEscaner ? 'Escanear' : 'Escanear (Pro)'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
 
                       <Text style={styles.fieldLabel}>Depósito de despacho *</Text>
                       <ScrollView
@@ -918,6 +1058,16 @@ export default function VentasScreen() {
           </View>
         </ScrollView>
       )}
+
+      <BarcodeScannerModal
+        visible={scannerVisible}
+        mode="continuous"
+        title="Escáner rápido de ventas"
+        subtitle="Apunta al código de cada producto para sumarlo automáticamente a la venta."
+        itemsCount={cart.reduce((acc, i) => acc + i.cantidad, 0)}
+        onClose={() => setScannerVisible(false)}
+        onScanned={handleScanVentaBarcode}
+      />
     </View>
   );
 }
@@ -926,6 +1076,35 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  cardHeadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 10,
+  },
+  scanVentaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primary,
+  },
+  scanVentaBtnLocked: {
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  scanVentaBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  scanVentaBtnTextLocked: {
+    color: Colors.textSecondary,
   },
   topBar: {
     paddingHorizontal: 16,

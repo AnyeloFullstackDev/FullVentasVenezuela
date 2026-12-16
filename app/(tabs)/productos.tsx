@@ -1,3 +1,4 @@
+import BarcodeScannerModal from '@/components/ui/BarcodeScannerModal';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { confirmAction, notifyMessage } from '@/components/ui/confirmAction';
@@ -33,7 +34,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -59,9 +60,11 @@ function parseDecimal(value: string): number {
 }
 
 export default function ProductosScreen() {
-  const { empresaId, empresa, rol } = useAuth();
+  const { empresaId, empresa, rol, suscripcion } = useAuth();
+  const router = useRouter();
   const isAdmin = rol === 'admin';
   const moneda = empresa?.moneda_principal || 'USD';
+  const permiteEscaner = Boolean(suscripcion?.limites?.permite_escaner_barras);
 
   const [activeTab, setActiveTab] = useState<SectionTab>('productos');
   const [productos, setProductos] = useState<ProductoConDetalles[]>([]);
@@ -91,6 +94,8 @@ export default function ProductosScreen() {
   const [editingProd, setEditingProd] = useState<ProductoConDetalles | null>(null);
   const [prodNombre, setProdNombre] = useState('');
   const [prodSku, setProdSku] = useState('');
+  const [prodCodigoBarras, setProdCodigoBarras] = useState('');
+  const [scannerTarget, setScannerTarget] = useState<'producto' | 'presentacion' | null>(null);
   const [prodDescripcion, setProdDescripcion] = useState('');
   const [prodUnidad, setProdUnidad] = useState('UND');
   const [prodPrecio, setProdPrecio] = useState('');
@@ -191,6 +196,7 @@ export default function ProductosScreen() {
       return (
         p.nombre.toLowerCase().includes(term) ||
         (p.sku || '').toLowerCase().includes(term) ||
+        (p.codigo_barras || '').toLowerCase().includes(term) ||
         (p.categoria?.nombre || '').toLowerCase().includes(term)
       );
     });
@@ -201,6 +207,7 @@ export default function ProductosScreen() {
     setEditingProd(null);
     setProdNombre('');
     setProdSku('');
+    setProdCodigoBarras('');
     setProdDescripcion('');
     setProdUnidad('UND');
     setProdPrecio('');
@@ -217,6 +224,7 @@ export default function ProductosScreen() {
     setEditingProd(prod);
     setProdNombre(prod.nombre);
     setProdSku(prod.sku || '');
+    setProdCodigoBarras(prod.codigo_barras || '');
     setProdDescripcion(prod.descripcion || '');
     setProdUnidad(prod.unidad_medida || 'UND');
     setProdPrecio(String(prod.precio_base));
@@ -382,6 +390,7 @@ export default function ProductosScreen() {
         await actualizarProducto(empresaId, editingProd.id, {
           nombre: prodNombre,
           sku: prodSku || null,
+          codigo_barras: permiteEscaner ? prodCodigoBarras || null : undefined,
           descripcion: prodDescripcion || null,
           unidad_medida: prodUnidad,
           precio_base: precio,
@@ -393,6 +402,7 @@ export default function ProductosScreen() {
           empresa_id: empresaId,
           nombre: prodNombre,
           sku: prodSku || null,
+          codigo_barras: permiteEscaner ? prodCodigoBarras || null : null,
           descripcion: prodDescripcion || null,
           unidad_medida: prodUnidad,
           precio_base: precio,
@@ -829,6 +839,7 @@ export default function ProductosScreen() {
                           <Text style={styles.cardTitle}>{prod.nombre}</Text>
                           <Text style={styles.cardMeta}>
                             {prod.sku ? `SKU: ${prod.sku} · ` : ''}
+                            {prod.codigo_barras ? `Cód: ${prod.codigo_barras} · ` : ''}
                             {prod.categoria?.nombre || 'Sin categoría'} · {prod.unidad_medida}
                           </Text>
                         </View>
@@ -1041,6 +1052,51 @@ export default function ProductosScreen() {
                 onChangeText={setProdSku}
                 autoCapitalize="characters"
               />
+
+              {permiteEscaner ? (
+                <View style={styles.barcodeRow}>
+                  <View style={styles.barcodeInputWrap}>
+                    <Input
+                      label="Código de barras (opcional)"
+                      placeholder="Escanea o escribe EAN / UPC"
+                      value={prodCodigoBarras}
+                      onChangeText={setProdCodigoBarras}
+                      autoCapitalize="characters"
+                    />
+                  </View>
+                  <TouchableOpacity
+                    style={styles.scanInlineBtn}
+                    onPress={() => setScannerTarget('producto')}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="barcode-outline" size={20} color="#FFFFFF" />
+                    <Text style={styles.scanInlineBtnText}>Escanear</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.scanLockedCard}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    confirmAction({
+                      title: 'Escáner no disponible',
+                      message:
+                        'Tu plan actual no tiene activo el escáner de código de barras con cámara o tu suscripción venció. ¿Deseas ver los planes disponibles?',
+                      confirmText: 'Ver planes',
+                      cancelText: 'Ahora no',
+                      onConfirm: () => {
+                        setProdModalVisible(false);
+                        router.push('/planes');
+                      },
+                    });
+                  }}
+                >
+                  <Ionicons name="lock-closed-outline" size={16} color={Colors.accent} />
+                  <Text style={styles.scanLockedText}>
+                    Activa o renueva tu plan para usar el escáner de código de barras
+                  </Text>
+                </TouchableOpacity>
+              )}
 
               <Text style={styles.fieldLabel}>Categoría</Text>
               <ScrollView
@@ -1353,12 +1409,26 @@ export default function ProductosScreen() {
                       />
                     </View>
                   </View>
-                  <Input
-                    label="Código de barras (opcional)"
-                    placeholder="EAN / UPC"
-                    value={presBarcode}
-                    onChangeText={setPresBarcode}
-                  />
+                  <View style={styles.barcodeRow}>
+                    <View style={styles.barcodeInputWrap}>
+                      <Input
+                        label="Código de barras (opcional)"
+                        placeholder="EAN / UPC"
+                        value={presBarcode}
+                        onChangeText={setPresBarcode}
+                      />
+                    </View>
+                    {permiteEscaner && (
+                      <TouchableOpacity
+                        style={styles.scanInlineBtn}
+                        onPress={() => setScannerTarget('presentacion')}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="barcode-outline" size={20} color="#FFFFFF" />
+                        <Text style={styles.scanInlineBtnText}>Escanear</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                   {presFormError ? (
                     <View style={styles.errorBox}>
                       <Text style={styles.errorText}>{presFormError}</Text>
@@ -1437,6 +1507,21 @@ export default function ProductosScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <BarcodeScannerModal
+        visible={scannerTarget !== null}
+        mode="single"
+        title="Escanear código de barras"
+        subtitle="Apunta al código de barras del empaque para registrarlo automáticamente."
+        onClose={() => setScannerTarget(null)}
+        onScanned={(code) => {
+          if (scannerTarget === 'presentacion') {
+            setPresBarcode(code.toUpperCase());
+          } else {
+            setProdCodigoBarras(code.toUpperCase());
+          }
+        }}
+      />
     </View>
   );
 }
@@ -1881,5 +1966,47 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: Colors.danger,
+  },
+  barcodeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  barcodeInputWrap: {
+    flex: 1,
+  },
+  scanInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 48,
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primary,
+  },
+  scanInlineBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  scanLockedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  scanLockedText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
 });
