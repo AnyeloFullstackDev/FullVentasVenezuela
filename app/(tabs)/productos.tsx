@@ -343,9 +343,9 @@ export default function ProductosScreen() {
         return;
       }
 
-      // Validar tamaño aproximado (<= 5 MB en binario)
-      if (asset.base64.length * 0.75 > 5 * 1024 * 1024) {
-        setProdFormError('La imagen es demasiado pesada (máximo 5 MB).');
+      // Validar tamaño aproximado (<= 3 MB en binario, alineado con /api/upload)
+      if (asset.base64.length * 0.75 > 3 * 1024 * 1024) {
+        setProdFormError('La imagen es demasiado pesada (máximo 3 MB).');
         return;
       }
 
