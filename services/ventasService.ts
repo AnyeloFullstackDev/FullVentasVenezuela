@@ -16,6 +16,9 @@ export const METODOS_PAGO_OPCIONES: { codigo: MetodoPagoVenta; label: string }[]
   { codigo: 'EFECTIVO_VES', label: 'Efectivo Bs.' },
   { codigo: 'ZELLE', label: 'Zelle' },
   { codigo: 'TRANSFERENCIA', label: 'Transferencia' },
+  { codigo: 'BINANCE', label: 'Binance Pay' },
+  { codigo: 'ZINLI', label: 'Zinli' },
+  { codigo: 'OTRO', label: 'Otro método' },
   { codigo: 'MIXTO', label: 'Mixto' },
 ];
 
@@ -26,6 +29,9 @@ export const METODO_PAGO_LABEL: Record<MetodoPagoVenta, string> = {
   EFECTIVO_VES: 'Efectivo Bs.',
   ZELLE: 'Zelle',
   TRANSFERENCIA: 'Transferencia',
+  BINANCE: 'Binance Pay',
+  ZINLI: 'Zinli',
+  OTRO: 'Otro método',
   MIXTO: 'Mixto',
 };
 

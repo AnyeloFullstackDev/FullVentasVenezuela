@@ -151,7 +151,9 @@ export default function PedidosWebScreen() {
           } else {
             notifyMessage(
               'Pedido aprobado',
-              `El pedido #${pedido.codigo_pedido} fue aprobado y el inventario se actualizó.`
+              res.numero_venta
+                ? `El pedido #${pedido.codigo_pedido} se registró como venta ${res.numero_venta} en Historial y Caja, y el inventario se actualizó.`
+                : `El pedido #${pedido.codigo_pedido} fue aprobado y el inventario se actualizó.`
             );
           }
           await Promise.all([cargar(true), refrescarPendientes()]);

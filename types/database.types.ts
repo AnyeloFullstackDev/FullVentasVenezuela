@@ -342,6 +342,9 @@ export type MetodoPagoVenta =
   | 'PUNTO_VENTA'
   | 'ZELLE'
   | 'TRANSFERENCIA'
+  | 'BINANCE'
+  | 'ZINLI'
+  | 'OTRO'
   | 'MIXTO';
 
 export type EstadoVenta = 'COMPLETADA' | 'ANULADA';

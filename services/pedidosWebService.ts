@@ -84,6 +84,8 @@ export async function resolverPedidoWeb(params: {
   ok: boolean;
   estado: string;
   codigo_pedido: string;
+  venta_id?: string | null;
+  numero_venta?: string | null;
   idempotent_replay?: boolean;
   ya_procesado_por_otro?: boolean;
 }> {
@@ -100,6 +102,8 @@ export async function resolverPedidoWeb(params: {
     ok: boolean;
     estado: string;
     codigo_pedido: string;
+    venta_id?: string | null;
+    numero_venta?: string | null;
     idempotent_replay?: boolean;
     ya_procesado_por_otro?: boolean;
   };
