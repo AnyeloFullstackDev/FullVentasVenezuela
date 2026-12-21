@@ -270,6 +270,9 @@ export type EstadoSuscripcion = {
   estado_guardado?: EstadoSuscripcionCodigo;
   estado_efectivo: EstadoSuscripcionCodigo;
   vencida: boolean;
+  en_gracia?: boolean;
+  dias_gracia_restantes?: number;
+  gracia_ends_at?: string | null;
   inicio_at?: string | null;
   vence_at?: string | null;
   dias_restantes: number;

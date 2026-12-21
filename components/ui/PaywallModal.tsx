@@ -11,15 +11,14 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
 import {
-  crearEnlaceCheckoutSuscripcion,
+  buildPlanHighlights,
+  crearEnlaceWhatsAppSuscripcion,
   getPlanesActivos,
 } from '@/services/suscripcionesService';
 import { PlanComercial } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import { notifyMessage } from '@/components/ui/confirmAction';
 import { Colors, Radius, Shadows } from '@/constants/colors';
-
-const BILLING_WEB_URL = (process.env.EXPO_PUBLIC_BILLING_WEB_URL || '').trim().replace(/\/+$/, '');
 
 function formatFechaLocal(iso?: string | null): string {
   if (!iso) return '—';
@@ -29,12 +28,12 @@ function formatFechaLocal(iso?: string | null): string {
 }
 
 /**
- * Modal bloqueante al vencer el período de prueba o suscripción.
+ * Modal bloqueante al vencer el período de prueba o suscripción (+ margen de gracia).
  * - Es una capa de UX: el bloqueo autoritativo vive en PostgreSQL/RPC.
  * - Conserva los datos y siempre permite verificar estado o cerrar sesión.
  */
 export default function PaywallModal() {
-  const { session, membershipStatus, suscripcion, refrescarSuscripcion, signOut } = useAuth();
+  const { session, empresa, membershipStatus, suscripcion, refrescarSuscripcion, signOut } = useAuth();
   const [planes, setPlanes] = useState<PlanComercial[] | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -65,20 +64,16 @@ export default function PaywallModal() {
     ? 'Tu período de prueba terminó. Elige un plan para continuar.'
     : 'Tu suscripción no está activa. Elige o renueva un plan para continuar.';
 
-  const handleSeleccionarPlan = async (plan: PlanComercial) => {
-    if (!BILLING_WEB_URL) {
+  const handleSeleccionarPlan = (plan: PlanComercial) => {
+    const waUrl = crearEnlaceWhatsAppSuscripcion({
+      plan,
+      empresaNombre: empresa?.nombre,
+      empresaRif: empresa?.identificacion_fiscal,
+    });
+    Linking.openURL(waUrl).catch(() => {
       notifyMessage(
-        `Plan ${plan.nombre}`,
-        `Gestiona y activa tu plan desde el portal web oficial de Full Ventas Venezuela. ` +
-          `Una vez activado en servidor, pulsa "Verificar suscripción" para reanudar sin perder ningún dato.`
-      );
-      return;
-    }
-    const targetUrl = await crearEnlaceCheckoutSuscripcion(BILLING_WEB_URL, plan.codigo);
-    Linking.openURL(targetUrl).catch(() => {
-      notifyMessage(
-        'No se pudo abrir el navegador',
-        `Abre manualmente el portal de pagos en tu navegador:\n${targetUrl}`
+        'No se pudo abrir WhatsApp',
+        `Escríbenos directamente a nuestro WhatsApp oficial para activar ${plan.nombre}:\n${waUrl}`
       );
     });
   };
@@ -159,13 +154,13 @@ export default function PaywallModal() {
                   {plan.descripcion ? (
                     <Text style={styles.planDesc}>{plan.descripcion}</Text>
                   ) : null}
-                  <Text style={styles.planLimits}>
-                    {plan.es_ilimitado_comercial
-                      ? 'Artículos ilimitados* · Multi-depósito · IA texto y voz'
-                      : `Hasta ${plan.max_productos.toLocaleString()} artículos · ${plan.max_depositos} depósitos · ${plan.max_usuarios} usuarios`}
-                  </Text>
+                  {buildPlanHighlights(plan).map((item) => (
+                    <Text key={item} style={styles.planLimits}>
+                      • {item}
+                    </Text>
+                  ))}
                   <Button
-                    title={`Elegir ${plan.nombre}`}
+                    title={`Hablar por WhatsApp (${plan.nombre})`}
                     onPress={() => handleSeleccionarPlan(plan)}
                     style={styles.planBtn}
                   />

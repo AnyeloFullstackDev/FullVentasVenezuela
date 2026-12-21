@@ -4,6 +4,7 @@ import {
   Linking,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -11,15 +12,15 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import {
-  crearEnlaceCheckoutSuscripcion,
+  buildPlanHighlights,
+  construirResumenPlanesCompartible,
+  crearEnlaceWhatsAppSuscripcion,
   getPlanesActivos,
 } from '@/services/suscripcionesService';
 import { PlanComercial } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import { notifyMessage } from '@/components/ui/confirmAction';
 import { Colors, Radius, Shadows } from '@/constants/colors';
-
-const BILLING_WEB_URL = (process.env.EXPO_PUBLIC_BILLING_WEB_URL || '').trim().replace(/\/+$/, '');
 
 function formatFechaLocal(iso?: string | null): string {
   if (!iso) return '—';
@@ -29,7 +30,7 @@ function formatFechaLocal(iso?: string | null): string {
 }
 
 export default function PlanesScreen() {
-  const { suscripcion, refrescarSuscripcion } = useAuth();
+  const { empresa, suscripcion, refrescarSuscripcion } = useAuth();
   const [planes, setPlanes] = useState<PlanComercial[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -107,11 +108,25 @@ export default function PlanesScreen() {
               </View>
               <View style={styles.row}>
                 <Text style={styles.label}>Estado:</Text>
-                <Text style={styles.value}>{suscripcion.estado_efectivo.toUpperCase()}</Text>
+                <Text style={styles.value}>
+                  {suscripcion.en_gracia
+                    ? `EN GRACIA (${suscripcion.dias_gracia_restantes ?? 1} día(s) restantes)`
+                    : suscripcion.estado_efectivo === 'trialing'
+                      ? 'PRUEBA GRATIS'
+                      : suscripcion.estado_efectivo === 'active'
+                        ? 'ACTIVO'
+                        : 'VENCIDO'}
+                </Text>
               </View>
               <View style={styles.row}>
-                <Text style={styles.label}>Días restantes:</Text>
-                <Text style={styles.value}>{suscripcion.dias_restantes} día(s)</Text>
+                <Text style={styles.label}>
+                  {suscripcion.en_gracia ? 'Margen de gracia:' : 'Días restantes:'}
+                </Text>
+                <Text style={styles.value}>
+                  {suscripcion.en_gracia
+                    ? `${suscripcion.dias_gracia_restantes ?? 1} día(s) antes de pausar`
+                    : `${suscripcion.dias_restantes} día(s)`}
+                </Text>
               </View>
               <View style={styles.row}>
                 <Text style={styles.label}>Vence el:</Text>
@@ -148,13 +163,30 @@ export default function PlanesScreen() {
           )}
         </View>
 
-        <Text style={styles.sectionTitle}>Catálogo de planes</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Catálogo y bondades de planes</Text>
+          {planes.length > 0 ? (
+            <Button
+              title="Compartir planes"
+              variant="outline"
+              onPress={() => {
+                const resumen = construirResumenPlanesCompartible(planes);
+                Share.share({
+                  title: 'Planes Full Ventas Venezuela',
+                  message: resumen,
+                }).catch(() => undefined);
+              }}
+              style={styles.shareBtn}
+            />
+          ) : null}
+        </View>
 
         {loading ? (
           <ActivityIndicator color={Colors.primary} style={styles.loader} />
         ) : (
           planes.map((plan) => {
             const esActual = suscripcion?.plan_codigo === plan.codigo;
+            const highlights = buildPlanHighlights(plan);
             return (
               <View
                 key={plan.codigo}
@@ -171,7 +203,7 @@ export default function PlanesScreen() {
 
                 {plan.precio_anual ? (
                   <Text style={styles.annualText}>
-                    Plan anual: ${plan.precio_anual.toFixed(0)} {plan.moneda}/año
+                    Plan anual: ${plan.precio_anual.toFixed(0)} {plan.moneda}/año (ahorras 2 meses)
                   </Text>
                 ) : null}
 
@@ -179,48 +211,34 @@ export default function PlanesScreen() {
                   <Text style={styles.planDesc}>{plan.descripcion}</Text>
                 ) : null}
 
-                <Text style={styles.planMeta}>
-                  {plan.es_ilimitado_comercial
-                    ? 'Artículos, depósitos y usuarios con capacidad ampliada*.'
-                    : `Hasta ${plan.max_productos.toLocaleString()} artículos · ${plan.max_depositos} depósito(s) · ${plan.max_usuarios} usuario(s)`}
-                </Text>
-                <Text style={styles.planMeta}>
-                  IA: {plan.permite_ia_voz ? 'Texto + Voz' : plan.permite_ia_texto ? 'Texto' : 'No incluida'}
-                  {plan.cuota_ia_mensual > 0 ? ` (${plan.cuota_ia_mensual}/mes)` : ''}
-                </Text>
-                <Text style={styles.planMeta}>
-                  Escáner de código de barras:{' '}
-                  {plan.permite_escaner_barras ? 'Incluido (Productos y Ventas)' : 'No incluido'}
-                </Text>
-                <Text style={styles.planMeta}>
-                  Tasa BCV automática:{' '}
-                  {plan.permite_tasa_bcv_auto ? 'Incluida (actualización diaria)' : 'Manual'}
-                </Text>
+                {highlights.map((item) => (
+                  <Text key={item} style={styles.planMeta}>
+                    • {item}
+                  </Text>
+                ))}
 
-                {esActual ? (
+                {esActual && !suscripcion?.en_gracia ? (
                   <View style={styles.currentBadge}>
                     <Text style={styles.currentBadgeText}>Plan actual</Text>
                   </View>
                 ) : !plan.es_trial ? (
                   <Button
-                    title={`Solicitar ${plan.nombre}`}
-                    variant="outline"
-                    onPress={async () => {
-                      if (!BILLING_WEB_URL) {
+                    title={
+                      esActual && suscripcion?.en_gracia
+                        ? `Renovar ${plan.nombre} por WhatsApp`
+                        : `Hablar por WhatsApp (${plan.nombre})`
+                    }
+                    variant={esActual ? 'primary' : 'outline'}
+                    onPress={() => {
+                      const waUrl = crearEnlaceWhatsAppSuscripcion({
+                        plan,
+                        empresaNombre: empresa?.nombre,
+                        empresaRif: empresa?.identificacion_fiscal,
+                      });
+                      Linking.openURL(waUrl).catch(() => {
                         notifyMessage(
-                          `Plan ${plan.nombre}`,
-                          'Abre el portal web oficial de Full Ventas Venezuela para completar el pago y activar tu suscripción.'
-                        );
-                        return;
-                      }
-                      const targetUrl = await crearEnlaceCheckoutSuscripcion(
-                        BILLING_WEB_URL,
-                        plan.codigo
-                      );
-                      Linking.openURL(targetUrl).catch(() => {
-                        notifyMessage(
-                          'No se pudo abrir el navegador',
-                          `Copia y abre manualmente esta dirección en tu navegador:\n${targetUrl}`
+                          'No se pudo abrir WhatsApp',
+                          `Escríbenos directamente a nuestro WhatsApp oficial:\n${waUrl}`
                         );
                       });
                     }}
@@ -233,8 +251,9 @@ export default function PlanesScreen() {
         )}
 
         <Text style={styles.footnote}>
-          * Los precios mostrados provienen de la configuración del servidor y están sujetos a
-          política comercial vigente. Al vencer o bajar de plan tus datos nunca se eliminan.
+          * Por tu seguridad, la atención y verificación de planes se realiza únicamente por nuestro
+          WhatsApp oficial. Tus planes pagos cuentan con 3 días de gracia al vencer y tus datos
+          nunca se eliminan.
         </Text>
       </View>
     </ScrollView>
@@ -337,12 +356,23 @@ const styles = StyleSheet.create({
   progressWarn: {
     backgroundColor: Colors.accent,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 10,
+    marginTop: 4,
+  },
   sectionTitle: {
     color: Colors.textPrimary,
     fontSize: 16,
     fontWeight: '700',
-    marginBottom: 10,
-    marginTop: 4,
+    flex: 1,
+  },
+  shareBtn: {
+    minHeight: 36,
+    paddingHorizontal: 12,
   },
   loader: {
     marginVertical: 20,
