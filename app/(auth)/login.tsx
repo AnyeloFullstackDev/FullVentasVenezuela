@@ -92,11 +92,11 @@ export default function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
-          {/* Marca superior */}
+          {/* Marca superior centrada: logo arriba, FULL VENTAS abajo y VENEZUELA debajo */}
           <View style={styles.brandRow}>
             <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
             <View style={styles.brandTextGroup}>
-              <Text style={styles.brandPrimary}>FULLVENTAS</Text>
+              <Text style={styles.brandPrimary}>FULL VENTAS</Text>
               <Text style={styles.brandAccent}>VENEZUELA</Text>
             </View>
           </View>
@@ -245,32 +245,36 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   brandRow: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 42,
-    gap: 12,
+    marginBottom: 34,
+    gap: 10,
   },
   logo: {
-    width: 60,
-    height: 60,
+    width: 84,
+    height: 84,
   },
   brandTextGroup: {
+    alignItems: 'center',
     justifyContent: 'center',
   },
   brandPrimary: {
     color: Colors.primary,
-    fontSize: 21,
+    fontSize: 22,
     fontWeight: '800',
-    letterSpacing: 0.6,
-    lineHeight: 24,
+    letterSpacing: 0.8,
+    lineHeight: 26,
+    textAlign: 'center',
   },
   brandAccent: {
     color: Colors.accent,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 1.2,
+    letterSpacing: 1.6,
     lineHeight: 20,
+    marginTop: 2,
+    textAlign: 'center',
   },
   welcomeBlock: {
     alignItems: 'center',
