@@ -28,9 +28,14 @@ type Props = {
   /**
    * En modo `single`, recibe el código y el modal se cierra automáticamente.
    * En modo `continuous` (Ventas), puede devolver un mensaje de feedback (`{ ok, message }`)
-   * para mostrar en vivo sobre la cámara sin cerrar el escáner.
+   * síncrono o asíncrono para mostrar en vivo sobre la cámara sin cerrar el escáner.
    */
-  onScanned: (code: string) => { ok: boolean; message: string } | void;
+  onScanned: (
+    code: string
+  ) =>
+    | { ok: boolean; message: string }
+    | void
+    | Promise<{ ok: boolean; message: string } | void>;
 };
 
 const SUPPORTED_BARCODE_TYPES: (
@@ -60,11 +65,13 @@ export default function BarcodeScannerModal({
 
   const lastScanRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const lockedSingleRef = useRef(false);
+  const inFlightContinuousRef = useRef(false);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (visible) {
       lockedSingleRef.current = false;
+      inFlightContinuousRef.current = false;
       lastScanRef.current = { code: '', at: 0 };
       setFeedback(null);
       setTorch(false);
@@ -74,7 +81,7 @@ export default function BarcodeScannerModal({
     };
   }, [visible]);
 
-  const handleBarcodeScanned = (result: BarcodeScanningResult) => {
+  const handleBarcodeScanned = async (result: BarcodeScanningResult) => {
     const rawCode = String(result.data || '').trim();
     if (!rawCode) return;
 
@@ -83,29 +90,35 @@ export default function BarcodeScannerModal({
       if (lockedSingleRef.current) return;
       lockedSingleRef.current = true;
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      onScanned(rawCode);
+      await Promise.resolve(onScanned(rawCode));
       onClose();
       return;
     }
 
     // Modo continuo (Ventas): evitar lecturas repetidas en ráfaga del mismo código (1.4s cooldown)
+    if (inFlightContinuousRef.current) return;
     const cooldownMs = lastScanRef.current.code === rawCode ? 1400 : 750;
     if (now - lastScanRef.current.at < cooldownMs) return;
     lastScanRef.current = { code: rawCode, at: now };
+    inFlightContinuousRef.current = true;
 
-    const outcome = onScanned(rawCode);
-    if (outcome) {
-      void Haptics.notificationAsync(
-        outcome.ok
-          ? Haptics.NotificationFeedbackType.Success
-          : Haptics.NotificationFeedbackType.Warning
-      ).catch(() => undefined);
+    try {
+      const outcome = await Promise.resolve(onScanned(rawCode));
+      if (outcome) {
+        void Haptics.notificationAsync(
+          outcome.ok
+            ? Haptics.NotificationFeedbackType.Success
+            : Haptics.NotificationFeedbackType.Warning
+        ).catch(() => undefined);
 
-      setFeedback({ type: outcome.ok ? 'ok' : 'err', text: outcome.message });
-      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-      feedbackTimerRef.current = setTimeout(() => setFeedback(null), 2400);
-    } else {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+        setFeedback({ type: outcome.ok ? 'ok' : 'err', text: outcome.message });
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => setFeedback(null), 2400);
+      } else {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+      }
+    } finally {
+      inFlightContinuousRef.current = false;
     }
   };
 

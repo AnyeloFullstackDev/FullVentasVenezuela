@@ -9,7 +9,8 @@ import {
   cambiarEstadoProducto,
   crearProducto,
   eliminarProductoLogico,
-  getProductosConStock,
+  exportarTodosProductosConStock,
+  getProductosConStockPaginados,
 } from '@/services/articulosService';
 import {
   actualizarCategoria,
@@ -22,8 +23,13 @@ import {
   actualizarPresentacion,
   cambiarEstadoPresentacion,
   crearPresentacion,
-  getPresentacionesEmpresa,
+  getPresentacionesPorProductos,
 } from '@/services/presentacionesService';
+import {
+  exportarCsvReporte,
+  generarCsvInventario,
+  generarNombreArchivoCsv,
+} from '@/services/reportesService';
 import { convertirMonto, getTasaVigente } from '@/services/tasasService';
 import {
   Categoria,
@@ -35,7 +41,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -51,6 +57,7 @@ import {
 
 type SectionTab = 'productos' | 'categorias';
 
+const PAGE_SIZE_PRODUCTOS = 30;
 const UNIDADES_RAPIDAS = ['UND', 'KG', 'LT', 'CAJA', 'BULTO', 'PAQ'];
 
 function parseDecimal(value: string): number {
@@ -68,6 +75,11 @@ export default function ProductosScreen() {
 
   const [activeTab, setActiveTab] = useState<SectionTab>('productos');
   const [productos, setProductos] = useState<ProductoConDetalles[]>([]);
+  const [totalProductos, setTotalProductos] = useState(0);
+  const [hasMoreProductos, setHasMoreProductos] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [searchingProductos, setSearchingProductos] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [presentaciones, setPresentaciones] = useState<Presentacion[]>([]);
   const [tasaVes, setTasaVes] = useState<TasaVigente | null>(null);
@@ -85,9 +97,17 @@ export default function ProductosScreen() {
   const [presFormError, setPresFormError] = useState('');
   const [savingPres, setSavingPres] = useState(false);
 
-  // Filtros de productos
+  // Filtros de productos (búsqueda y categoría delegados al servidor)
   const [busqueda, setBusqueda] = useState('');
+  const [debouncedBusqueda, setDebouncedBusqueda] = useState('');
   const [filtroCategoriaId, setFiltroCategoriaId] = useState<string>('ALL');
+  const requestSeqRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+  const filtersRef = useRef({ searchTerm: '', categoriaId: 'ALL' });
+
+  useEffect(() => {
+    filtersRef.current = { searchTerm: debouncedBusqueda, categoriaId: filtroCategoriaId };
+  }, [debouncedBusqueda, filtroCategoriaId]);
 
   // Modal de Producto
   const [prodModalVisible, setProdModalVisible] = useState(false);
@@ -116,29 +136,104 @@ export default function ProductosScreen() {
   const [catFormError, setCatFormError] = useState('');
   const [savingCat, setSavingCat] = useState(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedBusqueda(busqueda.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busqueda]);
+
+  const cargarPaginaProductos = useCallback(
+    async (opts: {
+      offset: number;
+      append: boolean;
+      searchTerm: string;
+      categoriaId: string;
+      silent?: boolean;
+    }) => {
+      if (!empresaId) return;
+      const seq = ++requestSeqRef.current;
+      if (opts.append) {
+        setLoadingMore(true);
+      } else if (!opts.silent) {
+        setSearchingProductos(true);
+      }
+
+      try {
+        const res = await getProductosConStockPaginados(empresaId, {
+          limit: PAGE_SIZE_PRODUCTOS,
+          offset: opts.offset,
+          busqueda: opts.searchTerm,
+          categoriaId: opts.categoriaId,
+        });
+        if (seq !== requestSeqRef.current) return;
+
+        const presBatch = await getPresentacionesPorProductos(
+          empresaId,
+          res.items.map((p) => p.id)
+        ).catch(() => [] as Presentacion[]);
+        if (seq !== requestSeqRef.current) return;
+
+        setTotalProductos(res.total);
+        setHasMoreProductos(res.hasMore);
+
+        if (opts.append) {
+          setProductos((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            const nuevos = res.items.filter((p) => !seen.has(p.id));
+            return [...prev, ...nuevos];
+          });
+          setPresentaciones((prev) => {
+            const seen = new Set(prev.map((pr) => pr.id));
+            const nuevas = presBatch.filter((pr) => !seen.has(pr.id));
+            return [...prev, ...nuevas];
+          });
+        } else {
+          setProductos(res.items);
+          setPresentaciones(presBatch);
+        }
+      } catch (e: unknown) {
+        if (seq !== requestSeqRef.current) return;
+        setLoadError(
+          e instanceof Error ? e.message : 'No se pudo cargar el catálogo de productos.'
+        );
+      } finally {
+        if (seq === requestSeqRef.current) {
+          setLoadingMore(false);
+          setSearchingProductos(false);
+        }
+      }
+    },
+    [empresaId]
+  );
+
   const cargarDatos = useCallback(
     async (isRefresh = false) => {
       if (!empresaId) return;
       if (isRefresh) {
         setRefreshing(true);
-      } else {
+      } else if (!hasLoadedOnceRef.current) {
         setLoading(true);
       }
       setLoadError(null);
 
       try {
-        const [listaProds, listaCats, listaPres, tasa] = await Promise.all([
-          getProductosConStock(empresaId),
+        const [listaCats, tasa] = await Promise.all([
           getCategorias(empresaId),
-          getPresentacionesEmpresa(empresaId).catch(() => [] as Presentacion[]),
           moneda !== 'VES'
             ? getTasaVigente(empresaId, moneda, 'VES').catch(() => null)
             : Promise.resolve(null),
         ]);
-        setProductos(listaProds);
         setCategorias(listaCats);
-        setPresentaciones(listaPres);
         setTasaVes(tasa);
+        await cargarPaginaProductos({
+          offset: 0,
+          append: false,
+          searchTerm: filtersRef.current.searchTerm,
+          categoriaId: filtersRef.current.categoriaId,
+          silent: true,
+        });
+        hasLoadedOnceRef.current = true;
       } catch (e: unknown) {
         setLoadError(
           e instanceof Error ? e.message : 'No se pudo cargar el catálogo de productos.'
@@ -148,14 +243,70 @@ export default function ProductosScreen() {
         setRefreshing(false);
       }
     },
-    [empresaId, moneda]
+    [empresaId, moneda, cargarPaginaProductos]
   );
 
   useFocusEffect(
     useCallback(() => {
-      cargarDatos();
+      cargarDatos(hasLoadedOnceRef.current);
     }, [cargarDatos])
   );
+
+  useEffect(() => {
+    if (!hasLoadedOnceRef.current || !empresaId) return;
+    void cargarPaginaProductos({
+      offset: 0,
+      append: false,
+      searchTerm: debouncedBusqueda,
+      categoriaId: filtroCategoriaId,
+    });
+  }, [empresaId, debouncedBusqueda, filtroCategoriaId, cargarPaginaProductos]);
+
+  const handleCargarMasProductos = () => {
+    if (loadingMore || !hasMoreProductos) return;
+    void cargarPaginaProductos({
+      offset: productos.length,
+      append: true,
+      searchTerm: debouncedBusqueda,
+      categoriaId: filtroCategoriaId,
+    });
+  };
+
+  const handleExportarInventarioCsv = async () => {
+    if (!empresaId || exportingCsv) return;
+    setExportingCsv(true);
+    try {
+      const todos = await exportarTodosProductosConStock(empresaId);
+      if (todos.length === 0) {
+        notifyMessage('Sin datos', 'Aún no tienes productos registrados para exportar.');
+        return;
+      }
+      const csv = generarCsvInventario({
+        productos: todos,
+        moneda,
+        tasaVes,
+      });
+      const filename = generarNombreArchivoCsv('inventario', empresa?.nombre);
+      const result = await exportarCsvReporte({
+        filename,
+        content: csv,
+        title: `Inventario valorizado (${todos.length} artículos)`,
+      });
+      if (result === 'downloaded') {
+        notifyMessage(
+          'Reporte descargado',
+          `Se exportaron ${todos.length} artículos a ${filename} (compatible con Excel).`
+        );
+      }
+    } catch (e: unknown) {
+      notifyMessage(
+        'Error al exportar',
+        e instanceof Error ? e.message : 'No se pudo generar el reporte de inventario.'
+      );
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   const categoriasActivas = useMemo(
     () => categorias.filter((c) => c.activa),
@@ -181,26 +332,7 @@ export default function ProductosScreen() {
     return map;
   }, [presentaciones]);
 
-  const productosFiltrados = useMemo(() => {
-    const term = busqueda.trim().toLowerCase();
-    return productos.filter((p) => {
-      if (filtroCategoriaId === 'NONE' && p.categoria_id) return false;
-      if (
-        filtroCategoriaId !== 'ALL' &&
-        filtroCategoriaId !== 'NONE' &&
-        p.categoria_id !== filtroCategoriaId
-      ) {
-        return false;
-      }
-      if (!term) return true;
-      return (
-        p.nombre.toLowerCase().includes(term) ||
-        (p.sku || '').toLowerCase().includes(term) ||
-        (p.codigo_barras || '').toLowerCase().includes(term) ||
-        (p.categoria?.nombre || '').toLowerCase().includes(term)
-      );
-    });
-  }, [productos, busqueda, filtroCategoriaId]);
+  const productosFiltrados = productos;
 
   // --- Handlers Producto ---
   const abrirCrearProducto = () => {
@@ -679,7 +811,7 @@ export default function ProductosScreen() {
                 activeTab === 'productos' && styles.segmentTextActive,
               ]}
             >
-              Productos ({productos.length})
+              Productos ({totalProductos})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -734,18 +866,48 @@ export default function ProductosScreen() {
           {activeTab === 'productos' ? (
             <View style={styles.contentWrapper}>
               {isAdmin && (
-                <Button
-                  title="+ Nuevo Producto"
-                  onPress={abrirCrearProducto}
-                  style={styles.addBtn}
-                />
+                <View style={styles.topActionsRow}>
+                  <View style={styles.topActionMain}>
+                    <Button
+                      title="+ Nuevo Producto"
+                      onPress={abrirCrearProducto}
+                    />
+                  </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.exportBtn,
+                      exportingCsv && styles.exportBtnDisabled,
+                    ]}
+                    onPress={handleExportarInventarioCsv}
+                    disabled={exportingCsv}
+                    activeOpacity={0.85}
+                  >
+                    {exportingCsv ? (
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    ) : (
+                      <Ionicons name="download-outline" size={18} color={Colors.primary} />
+                    )}
+                    <Text style={styles.exportBtnText}>
+                      {exportingCsv ? 'Exportando...' : 'Excel / CSV'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               )}
 
               <Input
-                placeholder="Buscar por nombre, SKU o categoría..."
+                placeholder="Buscar por nombre, SKU o código de barras..."
                 value={busqueda}
                 onChangeText={setBusqueda}
               />
+
+              <View style={styles.paginationSummaryRow}>
+                <Text style={styles.paginationSummaryText}>
+                  Mostrando {productosFiltrados.length} de {totalProductos} artículo(s)
+                </Text>
+                {searchingProductos ? (
+                  <ActivityIndicator size="small" color={Colors.primary} />
+                ) : null}
+              </View>
 
               {/* Filtro por categoría */}
               <ScrollView
@@ -933,6 +1095,21 @@ export default function ProductosScreen() {
                     </View>
                   );
                 })
+              )}
+
+              {hasMoreProductos && (
+                <View style={styles.loadMoreBox}>
+                  <Button
+                    title={
+                      loadingMore
+                        ? 'Cargando artículos...'
+                        : `Cargar más (${productosFiltrados.length} / ${totalProductos})`
+                    }
+                    variant="outline"
+                    onPress={handleCargarMasProductos}
+                    loading={loadingMore}
+                  />
+                </View>
               )}
             </View>
           ) : (
@@ -1608,6 +1785,52 @@ const styles = StyleSheet.create({
   },
   addBtn: {
     marginBottom: 14,
+  },
+  topActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 14,
+  },
+  topActionMain: {
+    flex: 1,
+  },
+  exportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 48,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  exportBtnDisabled: {
+    opacity: 0.65,
+  },
+  exportBtnText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  paginationSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: -6,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  paginationSummaryText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  loadMoreBox: {
+    marginTop: 6,
+    marginBottom: 12,
   },
   filterRow: {
     marginBottom: 14,

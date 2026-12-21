@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,15 +12,29 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
-import { getProductos } from '@/services/articulosService';
+import {
+  buscarProductoPorCodigoBarras,
+  getProductosConStockPaginados,
+} from '@/services/articulosService';
 import { getDepositos } from '@/services/depositosService';
 import { getStockPorDeposito } from '@/services/movimientosService';
-import { getPresentacionesEmpresa } from '@/services/presentacionesService';
+import { getPresentacionesPorProductos } from '@/services/presentacionesService';
+import {
+  abrirReciboWhatsApp,
+  compartirReciboTexto,
+  construirReciboVentaTexto,
+  exportarCsvReporte,
+  generarCsvVentas,
+  generarNombreArchivoCsv,
+  ReciboVentaInput,
+  ventaAReciboInput,
+} from '@/services/reportesService';
 import { convertirMonto, getTasaVigente } from '@/services/tasasService';
 import {
   anularVenta,
+  exportarVentasPeriodo,
   getResumenVentas,
-  getVentas,
+  getVentasPaginadas,
   METODO_PAGO_LABEL,
   METODOS_PAGO_OPCIONES,
   registrarVenta,
@@ -42,6 +57,9 @@ import { Colors, Radius, Shadows } from '@/constants/colors';
 
 type SectionTab = 'pos' | 'historial' | 'caja';
 type RangoReporte = 'hoy' | '7d' | '30d';
+
+const POS_PAGE_SIZE = 30;
+const VENTAS_PAGE_SIZE = 30;
 
 type CartItem = {
   key: string;
@@ -95,20 +113,33 @@ export default function VentasScreen() {
   const [rango, setRango] = useState<RangoReporte>('hoy');
 
   const [productos, setProductos] = useState<Producto[]>([]);
+  const [productosCache, setProductosCache] = useState<Record<string, Producto>>({});
+  const [totalProductosActivos, setTotalProductosActivos] = useState(0);
+  const [hasMoreProductos, setHasMoreProductos] = useState(false);
+  const [loadingMoreProductos, setLoadingMoreProductos] = useState(false);
+  const [searchingProductos, setSearchingProductos] = useState(false);
+
   const [depositos, setDepositos] = useState<DepositoConUbicacion[]>([]);
   const [stocks, setStocks] = useState<StockPorDeposito[]>([]);
   const [presentaciones, setPresentaciones] = useState<Presentacion[]>([]);
   const [tasaVigente, setTasaVigente] = useState<TasaVigente | null>(null);
+
   const [ventas, setVentas] = useState<VentaConDetalles[]>([]);
+  const [totalVentas, setTotalVentas] = useState(0);
+  const [hasMoreVentas, setHasMoreVentas] = useState(false);
+  const [loadingMoreVentas, setLoadingMoreVentas] = useState(false);
   const [resumen, setResumen] = useState<ResumenVentas | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [reciboModalData, setReciboModalData] = useState<ReciboVentaInput | null>(null);
 
   // Estado POS
   const [depositoId, setDepositoId] = useState<string>('');
   const [busquedaProd, setBusquedaProd] = useState('');
+  const [debouncedBusquedaProd, setDebouncedBusquedaProd] = useState('');
   const [selectedProdId, setSelectedProdId] = useState<string>('');
   const [selectedPresId, setSelectedPresId] = useState<string | null>(null);
   const [cantidadInput, setCantidadInput] = useState('1');
@@ -121,47 +152,152 @@ export default function VentasScreen() {
   const [posError, setPosError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const prodSearchSeqRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+  const busquedaRef = useRef('');
+  const selectedProdIdRef = useRef('');
+
+  useEffect(() => {
+    selectedProdIdRef.current = selectedProdId;
+  }, [selectedProdId]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const clean = busquedaProd.trim();
+      busquedaRef.current = clean;
+      setDebouncedBusquedaProd(clean);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [busquedaProd]);
+
+  const cargarPaginaProductosPos = useCallback(
+    async (opts: { offset: number; append: boolean; searchTerm: string; silent?: boolean }) => {
+      if (!empresaId) return;
+      const seq = ++prodSearchSeqRef.current;
+      if (opts.append) setLoadingMoreProductos(true);
+      else if (!opts.silent) setSearchingProductos(true);
+
+      try {
+        const res = await getProductosConStockPaginados(empresaId, {
+          limit: POS_PAGE_SIZE,
+          offset: opts.offset,
+          busqueda: opts.searchTerm,
+          soloActivos: true,
+        });
+        if (seq !== prodSearchSeqRef.current) return;
+
+        const presBatch = await getPresentacionesPorProductos(
+          empresaId,
+          res.items.map((p) => p.id),
+          { soloActivas: true }
+        ).catch(() => [] as Presentacion[]);
+        if (seq !== prodSearchSeqRef.current) return;
+
+        setTotalProductosActivos(res.total);
+        setHasMoreProductos(res.hasMore);
+
+        setProductosCache((prev) => {
+          const next = { ...prev };
+          for (const p of res.items) next[p.id] = p;
+          return next;
+        });
+
+        if (opts.append) {
+          setProductos((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            return [...prev, ...res.items.filter((p) => !seen.has(p.id))];
+          });
+          setPresentaciones((prev) => {
+            const seen = new Set(prev.map((pr) => pr.id));
+            return [...prev, ...presBatch.filter((pr) => !seen.has(pr.id))];
+          });
+        } else {
+          setProductos(res.items);
+          setPresentaciones((prev) => {
+            const seen = new Set(presBatch.map((pr) => pr.id));
+            const keepSelected = prev.filter(
+              (pr) => !seen.has(pr.id) && pr.producto_id === selectedProdIdRef.current
+            );
+            return [...presBatch, ...keepSelected];
+          });
+          if (res.items.length > 0) {
+            setSelectedProdId((prev) =>
+              prev && res.items.some((p) => p.id === prev) ? prev : res.items[0].id
+            );
+          }
+        }
+      } catch {
+        // Mantener lista anterior si falla red durante búsqueda
+      } finally {
+        if (seq === prodSearchSeqRef.current) {
+          setLoadingMoreProductos(false);
+          setSearchingProductos(false);
+        }
+      }
+    },
+    [empresaId]
+  );
+
   const cargarTodo = useCallback(
     async (targetRango: RangoReporte, isRefresh = false) => {
       if (!empresaId) return;
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (!hasLoadedOnceRef.current) setLoading(true);
       setLoadError(null);
 
       try {
         const parOrigen = moneda === 'VES' ? 'USD' : moneda;
         const { desde, hasta } = buildRangeIso(targetRango);
 
-        const [listaProds, listaDeps, listaStocks, listaPres, tasa, listaVentas, rep] =
+        const [prodsRes, listaDeps, listaStocks, tasa, ventasRes, rep] =
           await Promise.all([
-            getProductos(empresaId),
+            getProductosConStockPaginados(empresaId, {
+              limit: POS_PAGE_SIZE,
+              offset: 0,
+              busqueda: busquedaRef.current,
+              soloActivos: true,
+            }),
             getDepositos(empresaId, { soloActivos: true }),
             getStockPorDeposito(empresaId),
-            getPresentacionesEmpresa(empresaId, { soloActivas: true }).catch(
-              () => [] as Presentacion[]
-            ),
             getTasaVigente(empresaId, parOrigen, 'VES').catch(() => null),
-            getVentas(empresaId, { limite: 60 }).catch(() => [] as VentaConDetalles[]),
+            getVentasPaginadas(empresaId, { limit: VENTAS_PAGE_SIZE, offset: 0 }).catch(
+              () => ({ items: [] as VentaConDetalles[], total: 0, hasMore: false })
+            ),
             getResumenVentas(empresaId, desde, hasta).catch(() => null),
           ]);
 
-        const prodsActivos = listaProds.filter((p) => p.activo);
-        setProductos(prodsActivos);
+        const listaPres = await getPresentacionesPorProductos(
+          empresaId,
+          prodsRes.items.map((p) => p.id),
+          { soloActivas: true }
+        ).catch(() => [] as Presentacion[]);
+
+        setProductos(prodsRes.items);
+        setTotalProductosActivos(prodsRes.total);
+        setHasMoreProductos(prodsRes.hasMore);
+        setProductosCache((prev) => {
+          const next = { ...prev };
+          for (const p of prodsRes.items) next[p.id] = p;
+          return next;
+        });
         setDepositos(listaDeps);
         setStocks(listaStocks);
         setPresentaciones(listaPres);
         setTasaVigente(tasa);
-        setVentas(listaVentas);
+        setVentas(ventasRes.items);
+        setTotalVentas(ventasRes.total);
+        setHasMoreVentas(ventasRes.hasMore);
         setResumen(rep);
+        hasLoadedOnceRef.current = true;
 
         if (listaDeps.length > 0) {
           setDepositoId((prev) =>
             listaDeps.some((d) => d.id === prev) ? prev : listaDeps[0].id
           );
         }
-        if (prodsActivos.length > 0) {
+        if (prodsRes.items.length > 0) {
           setSelectedProdId((prev) =>
-            prodsActivos.some((p) => p.id === prev) ? prev : prodsActivos[0].id
+            prodsRes.items.some((p) => p.id === prev) ? prev : prodsRes.items[0].id
           );
         }
         if (tasa) {
@@ -181,9 +317,48 @@ export default function VentasScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      cargarTodo(rango);
+      cargarTodo(rango, hasLoadedOnceRef.current);
     }, [cargarTodo, rango])
   );
+
+  useEffect(() => {
+    if (!hasLoadedOnceRef.current || !empresaId) return;
+    void cargarPaginaProductosPos({
+      offset: 0,
+      append: false,
+      searchTerm: debouncedBusquedaProd,
+    });
+  }, [empresaId, debouncedBusquedaProd, cargarPaginaProductosPos]);
+
+  const handleCargarMasProductosPos = () => {
+    if (loadingMoreProductos || !hasMoreProductos) return;
+    void cargarPaginaProductosPos({
+      offset: productos.length,
+      append: true,
+      searchTerm: debouncedBusquedaProd,
+    });
+  };
+
+  const handleCargarMasVentas = async () => {
+    if (!empresaId || loadingMoreVentas || !hasMoreVentas) return;
+    setLoadingMoreVentas(true);
+    try {
+      const res = await getVentasPaginadas(empresaId, {
+        limit: VENTAS_PAGE_SIZE,
+        offset: ventas.length,
+      });
+      setTotalVentas(res.total);
+      setHasMoreVentas(res.hasMore);
+      setVentas((prev) => {
+        const seen = new Set(prev.map((v) => v.id));
+        return [...prev, ...res.items.filter((v) => !seen.has(v.id))];
+      });
+    } catch {
+      notifyMessage('Error', 'No se pudieron cargar más ventas del historial.');
+    } finally {
+      setLoadingMoreVentas(false);
+    }
+  };
 
   const stockPorClave = useMemo(() => {
     const map: Record<string, number> = {};
@@ -193,20 +368,11 @@ export default function VentasScreen() {
     return map;
   }, [stocks]);
 
-  const productosFiltrados = useMemo(() => {
-    const term = busquedaProd.trim().toLowerCase();
-    if (!term) return productos;
-    return productos.filter(
-      (p) =>
-        p.nombre.toLowerCase().includes(term) ||
-        (p.sku || '').toLowerCase().includes(term) ||
-        (p.codigo_barras || '').toLowerCase().includes(term)
-    );
-  }, [productos, busquedaProd]);
+  const productosFiltrados = productos;
 
   const productoActual = useMemo(
-    () => productos.find((p) => p.id === selectedProdId) ?? null,
-    [productos, selectedProdId]
+    () => productos.find((p) => p.id === selectedProdId) ?? productosCache[selectedProdId] ?? null,
+    [productos, productosCache, selectedProdId]
   );
 
   const presentacionesProductoActual = useMemo(
@@ -299,71 +465,16 @@ export default function VentasScreen() {
     setCart((prev) => prev.filter((item) => item.key !== key));
   };
 
-  const handleScanVentaBarcode = (rawCode: string): { ok: boolean; message: string } => {
-    const code = rawCode.trim().toUpperCase();
-    if (!code) {
-      return { ok: false, message: 'Código de barras vacío.' };
-    }
+  const agregarItemPorScan = (prod: Producto, pres: Presentacion | null) => {
+    const factor = pres ? pres.factor_conversion || 1 : 1;
+    const precioUnit = pres
+      ? pres.precio_venta !== null && pres.precio_venta !== undefined
+        ? pres.precio_venta
+        : Math.round(prod.precio_base * factor * 100) / 100
+      : prod.precio_base;
+    const itemKey = `${prod.id}:${pres ? pres.id : 'base'}`;
 
-    // 1. Buscar coincidencia exacta en presentaciones (ej. bulto / caja con código propio)
-    const presMatch = presentaciones.find(
-      (pr) => pr.activa && (pr.codigo_barras || '').trim().toUpperCase() === code
-    );
-    if (presMatch) {
-      const prodDePres = productos.find((p) => p.id === presMatch.producto_id && p.activo);
-      if (prodDePres) {
-        const factor = presMatch.factor_conversion || 1;
-        const precioUnit =
-          presMatch.precio_venta !== null && presMatch.precio_venta !== undefined
-            ? presMatch.precio_venta
-            : Math.round(prodDePres.precio_base * factor * 100) / 100;
-        const itemKey = `${prodDePres.id}:${presMatch.id}`;
-
-        setCart((prev) => {
-          const idx = prev.findIndex((i) => i.key === itemKey);
-          if (idx >= 0) {
-            const copy = [...prev];
-            copy[idx] = { ...copy[idx], cantidad: copy[idx].cantidad + 1 };
-            return copy;
-          }
-          return [
-            ...prev,
-            {
-              key: itemKey,
-              producto_id: prodDePres.id,
-              presentacion_id: presMatch.id,
-              nombre_producto: prodDePres.nombre,
-              nombre_presentacion: presMatch.nombre,
-              unidad_medida: prodDePres.unidad_medida,
-              factor,
-              cantidad: 1,
-              precio_unitario_est: precioUnit,
-            },
-          ];
-        });
-        return {
-          ok: true,
-          message: `+1 ${prodDePres.nombre} (${presMatch.nombre}) · ${precioUnit.toFixed(2)} ${moneda}`,
-        };
-      }
-    }
-
-    // 2. Buscar coincidencia exacta en productos por `codigo_barras` o `sku`
-    const prodMatch = productos.find(
-      (p) =>
-        p.activo &&
-        ((p.codigo_barras || '').trim().toUpperCase() === code ||
-          (p.sku || '').trim().toUpperCase() === code)
-    );
-
-    if (!prodMatch) {
-      return {
-        ok: false,
-        message: `Código "${code}" no encontrado en tus productos activos.`,
-      };
-    }
-
-    const itemKey = `${prodMatch.id}:base`;
+    setProductosCache((prev) => (prev[prod.id] ? prev : { ...prev, [prod.id]: prod }));
     setCart((prev) => {
       const idx = prev.findIndex((i) => i.key === itemKey);
       if (idx >= 0) {
@@ -375,21 +486,75 @@ export default function VentasScreen() {
         ...prev,
         {
           key: itemKey,
-          producto_id: prodMatch.id,
-          presentacion_id: null,
-          nombre_producto: prodMatch.nombre,
-          nombre_presentacion: null,
-          unidad_medida: prodMatch.unidad_medida,
-          factor: 1,
+          producto_id: prod.id,
+          presentacion_id: pres?.id ?? null,
+          nombre_producto: prod.nombre,
+          nombre_presentacion: pres?.nombre ?? null,
+          unidad_medida: prod.unidad_medida,
+          factor,
           cantidad: 1,
-          precio_unitario_est: prodMatch.precio_base,
+          precio_unitario_est: precioUnit,
         },
       ];
     });
 
     return {
       ok: true,
-      message: `+1 ${prodMatch.nombre} · ${prodMatch.precio_base.toFixed(2)} ${moneda}`,
+      message: pres
+        ? `+1 ${prod.nombre} (${pres.nombre}) · ${precioUnit.toFixed(2)} ${moneda}`
+        : `+1 ${prod.nombre} · ${precioUnit.toFixed(2)} ${moneda}`,
+    };
+  };
+
+  const handleScanVentaBarcode = async (
+    rawCode: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) {
+      return { ok: false, message: 'Código de barras vacío.' };
+    }
+
+    // 1. Búsqueda instantánea en memoria (presentaciones / productos del lote actual)
+    const presMatch = presentaciones.find(
+      (pr) => pr.activa && (pr.codigo_barras || '').trim().toUpperCase() === code
+    );
+    if (presMatch) {
+      const prodDePres =
+        productos.find((p) => p.id === presMatch.producto_id && p.activo) ||
+        productosCache[presMatch.producto_id];
+      if (prodDePres && prodDePres.activo) {
+        return agregarItemPorScan(prodDePres, presMatch);
+      }
+    }
+
+    const prodMatch = productos.find(
+      (p) =>
+        p.activo &&
+        ((p.codigo_barras || '').trim().toUpperCase() === code ||
+          (p.sku || '').trim().toUpperCase() === code)
+    );
+    if (prodMatch) {
+      return agregarItemPorScan(prodMatch, null);
+    }
+
+    // 2. Fallback en servidor para tiendas grandes (artículo #1.001 - #50.000)
+    if (empresaId) {
+      try {
+        const remoto = await buscarProductoPorCodigoBarras(empresaId, code);
+        if (remoto) {
+          return agregarItemPorScan(remoto.producto, remoto.presentacion);
+        }
+      } catch {
+        return {
+          ok: false,
+          message: `No se pudo consultar el código "${code}". Revisa tu conexión.`,
+        };
+      }
+    }
+
+    return {
+      ok: false,
+      message: `Código "${code}" no encontrado en tus productos activos.`,
     };
   };
 
@@ -426,6 +591,19 @@ export default function VentasScreen() {
       return;
     }
 
+    const itemsSnapshot = cart.map((item) => ({
+      nombre_producto: item.nombre_producto,
+      nombre_presentacion: item.nombre_presentacion,
+      unidad_medida: item.unidad_medida,
+      cantidad: item.cantidad,
+      precio_unitario: item.precio_unitario_est,
+      subtotal: Math.round(item.cantidad * item.precio_unitario_est * 100) / 100,
+    }));
+    const depositoActual = depositos.find((d) => d.id === depositoId) ?? null;
+    const clienteNombreSnap = clienteNombre.trim() || null;
+    const clienteIdSnap = clienteIdDoc.trim() || null;
+    const obsSnap = observaciones.trim() || null;
+
     setPosError('');
     setSubmitting(true);
     try {
@@ -439,9 +617,9 @@ export default function VentasScreen() {
           cantidad: i.cantidad,
         })),
         tasaCambioUsada: tasaNum,
-        clienteNombre: clienteNombre || null,
-        clienteIdentificacion: clienteIdDoc || null,
-        observaciones: observaciones || null,
+        clienteNombre: clienteNombreSnap,
+        clienteIdentificacion: clienteIdSnap,
+        observaciones: obsSnap,
       });
 
       setCart([]);
@@ -450,16 +628,86 @@ export default function VentasScreen() {
       setObservaciones('');
       await cargarTodo(rango, true);
 
-      notifyMessage(
-        `Venta ${res.numero_venta} registrada`,
-        `Total: ${res.total.toFixed(2)} ${moneda}` +
-        (moneda !== 'VES' ? `\nEquivalente: ${res.total_ves.toFixed(2)} Bs.` : '')
-      );
-      setActiveTab('historial');
+      setReciboModalData({
+        numero_venta: res.numero_venta,
+        fecha_iso: new Date().toISOString(),
+        metodo_pago: metodoPago,
+        moneda,
+        tasa_cambio_usada: tasaNum,
+        total: res.total,
+        total_ves: res.total_ves,
+        deposito_nombre: depositoActual?.nombre ?? null,
+        cliente_nombre: clienteNombreSnap,
+        cliente_identificacion: clienteIdSnap,
+        observaciones: obsSnap,
+        estado: 'COMPLETADA',
+        items: itemsSnapshot,
+      });
     } catch (e: unknown) {
       setPosError(e instanceof Error ? e.message : 'No se pudo completar la venta.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleEnviarReciboWhatsApp = async (recibo: ReciboVentaInput) => {
+    try {
+      const texto = construirReciboVentaTexto({ empresa, venta: recibo });
+      await abrirReciboWhatsApp(texto);
+    } catch (e: unknown) {
+      notifyMessage(
+        'WhatsApp no disponible',
+        e instanceof Error ? e.message : 'No se pudo abrir WhatsApp en este dispositivo.'
+      );
+    }
+  };
+
+  const handleCompartirRecibo = async (recibo: ReciboVentaInput) => {
+    try {
+      const texto = construirReciboVentaTexto({ empresa, venta: recibo });
+      const res = await compartirReciboTexto(texto, `Recibo ${recibo.numero_venta}`);
+      if (res === 'copied') {
+        notifyMessage('Recibo copiado', 'El recibo se copió al portapapeles para pegarlo donde desees.');
+      }
+    } catch (e: unknown) {
+      notifyMessage(
+        'Error',
+        e instanceof Error ? e.message : 'No se pudo compartir el recibo.'
+      );
+    }
+  };
+
+  const handleExportarVentasCsv = async (targetRango: RangoReporte) => {
+    if (!empresaId || exportingCsv) return;
+    setExportingCsv(true);
+    try {
+      const { desde, hasta } = buildRangeIso(targetRango);
+      const lista = await exportarVentasPeriodo(empresaId, desde, hasta);
+      if (lista.length === 0) {
+        notifyMessage('Sin ventas', 'No hay ventas registradas en el período seleccionado.');
+        return;
+      }
+      const csv = generarCsvVentas({ ventas: lista, moneda });
+      const etiqueta = targetRango === 'hoy' ? 'hoy' : targetRango;
+      const filename = generarNombreArchivoCsv(`ventas_${etiqueta}`, empresa?.nombre);
+      const result = await exportarCsvReporte({
+        filename,
+        content: csv,
+        title: `Reporte de ventas (${etiqueta} · ${lista.length} registros)`,
+      });
+      if (result === 'downloaded') {
+        notifyMessage(
+          'Reporte descargado',
+          `Se exportaron ${lista.length} ventas a ${filename} (compatible con Excel).`
+        );
+      }
+    } catch (e: unknown) {
+      notifyMessage(
+        'Error al exportar',
+        e instanceof Error ? e.message : 'No se pudo generar el reporte de ventas.'
+      );
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -509,7 +757,7 @@ export default function VentasScreen() {
             <Text
               style={[styles.segmentText, activeTab === 'historial' && styles.segmentTextActive]}
             >
-              Historial ({ventas.length})
+              Historial ({totalVentas})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -549,7 +797,7 @@ export default function VentasScreen() {
             {/* VISTA 1: NUEVA VENTA (POS) */}
             {activeTab === 'pos' && (
               <>
-                {productos.length === 0 || depositos.length === 0 ? (
+                {totalProductosActivos === 0 && !busquedaProd.trim() || depositos.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Ionicons name="cart-outline" size={36} color={Colors.textSecondary} />
                     <Text style={styles.emptyTitle}>Configuración previa requerida</Text>
@@ -612,42 +860,64 @@ export default function VentasScreen() {
                         ))}
                       </ScrollView>
 
-                      {productos.length > 5 && (
-                        <Input
-                          placeholder="Buscar producto por nombre o SKU..."
-                          value={busquedaProd}
-                          onChangeText={setBusquedaProd}
-                        />
-                      )}
+                      <Input
+                        placeholder="Buscar producto por nombre, SKU o código de barras..."
+                        value={busquedaProd}
+                        onChangeText={setBusquedaProd}
+                      />
 
-                      <Text style={styles.fieldLabel}>Producto *</Text>
+                      <View style={styles.posMetaRow}>
+                        <Text style={styles.fieldLabel}>
+                          Producto * ({productosFiltrados.length} de {totalProductosActivos})
+                        </Text>
+                        {searchingProductos ? (
+                          <ActivityIndicator size="small" color={Colors.primary} />
+                        ) : null}
+                      </View>
                       <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         style={styles.chipsRow}
                       >
-                        {productosFiltrados.map((p) => {
-                          const disp = stockPorClave[`${depositoId}:${p.id}`] ?? 0;
-                          return (
-                            <TouchableOpacity
-                              key={p.id}
-                              style={[styles.chip, selectedProdId === p.id && styles.chipActive]}
-                              onPress={() => {
-                                setSelectedProdId(p.id);
-                                setSelectedPresId(null);
-                              }}
-                            >
-                              <Text
-                                style={[
-                                  styles.chipText,
-                                  selectedProdId === p.id && styles.chipTextActive,
-                                ]}
+                        {productosFiltrados.length === 0 ? (
+                          <Text style={styles.emptyInline}>
+                            Sin resultados para &quot;{busquedaProd.trim()}&quot;.
+                          </Text>
+                        ) : (
+                          productosFiltrados.map((p) => {
+                            const disp = stockPorClave[`${depositoId}:${p.id}`] ?? 0;
+                            return (
+                              <TouchableOpacity
+                                key={p.id}
+                                style={[styles.chip, selectedProdId === p.id && styles.chipActive]}
+                                onPress={() => {
+                                  setSelectedProdId(p.id);
+                                  setSelectedPresId(null);
+                                }}
                               >
-                                {p.nombre} ({p.precio_base.toFixed(2)} {moneda} · Disp: {disp})
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
+                                <Text
+                                  style={[
+                                    styles.chipText,
+                                    selectedProdId === p.id && styles.chipTextActive,
+                                  ]}
+                                >
+                                  {p.nombre} ({p.precio_base.toFixed(2)} {moneda} · Disp: {disp})
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })
+                        )}
+                        {hasMoreProductos && (
+                          <TouchableOpacity
+                            style={styles.loadMoreChip}
+                            onPress={handleCargarMasProductosPos}
+                            disabled={loadingMoreProductos}
+                          >
+                            <Text style={styles.loadMoreChipText}>
+                              {loadingMoreProductos ? 'Cargando...' : '+ Cargar más'}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
                       </ScrollView>
 
                       {presentacionesProductoActual.length > 0 && (
@@ -845,6 +1115,28 @@ export default function VentasScreen() {
             {/* VISTA 2: HISTORIAL DE VENTAS */}
             {activeTab === 'historial' && (
               <>
+                {isAdmin && ventas.length > 0 && (
+                  <View style={styles.exportHeaderRow}>
+                    <Text style={styles.exportHeaderMeta}>
+                      Mostrando {ventas.length} de {totalVentas} venta(s)
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.exportChipBtn, exportingCsv && styles.btnDisabled]}
+                      onPress={() => handleExportarVentasCsv('30d')}
+                      disabled={exportingCsv}
+                    >
+                      {exportingCsv ? (
+                        <ActivityIndicator size="small" color={Colors.primary} />
+                      ) : (
+                        <Ionicons name="download-outline" size={15} color={Colors.primary} />
+                      )}
+                      <Text style={styles.exportChipText}>
+                        {exportingCsv ? 'Exportando...' : 'Excel / CSV (30d)'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
                 {ventas.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Ionicons name="receipt-outline" size={36} color={Colors.textSecondary} />
@@ -854,78 +1146,111 @@ export default function VentasScreen() {
                     </Text>
                   </View>
                 ) : (
-                  ventas.map((v) => {
-                    const anulada = v.estado === 'ANULADA';
-                    return (
-                      <View
-                        key={v.id}
-                        style={[styles.card, anulada && styles.cardAnulada]}
-                      >
-                        <View style={styles.cardHeader}>
-                          <View style={styles.flex1}>
-                            <Text style={styles.saleNumber}>{v.numero_venta}</Text>
-                            <Text style={styles.cardMeta}>
-                              {formatFecha(v.created_at)} · {METODO_PAGO_LABEL[v.metodo_pago]}
-                            </Text>
-                            {v.cliente_nombre ? (
+                  <>
+                    {ventas.map((v) => {
+                      const anulada = v.estado === 'ANULADA';
+                      return (
+                        <View
+                          key={v.id}
+                          style={[styles.card, anulada && styles.cardAnulada]}
+                        >
+                          <View style={styles.cardHeader}>
+                            <View style={styles.flex1}>
+                              <Text style={styles.saleNumber}>{v.numero_venta}</Text>
                               <Text style={styles.cardMeta}>
-                                Cliente: {v.cliente_nombre}
-                                {v.cliente_identificacion ? ` (${v.cliente_identificacion})` : ''}
+                                {formatFecha(v.created_at)} · {METODO_PAGO_LABEL[v.metodo_pago]}
                               </Text>
-                            ) : null}
-                          </View>
-                          <View
-                            style={[
-                              styles.statusPill,
-                              anulada ? styles.pillDanger : styles.pillSuccess,
-                            ]}
-                          >
-                            <Text
+                              {v.cliente_nombre ? (
+                                <Text style={styles.cardMeta}>
+                                  Cliente: {v.cliente_nombre}
+                                  {v.cliente_identificacion ? ` (${v.cliente_identificacion})` : ''}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <View
                               style={[
-                                styles.statusPillText,
-                                anulada ? styles.pillDangerText : styles.pillSuccessText,
+                                styles.statusPill,
+                                anulada ? styles.pillDanger : styles.pillSuccess,
                               ]}
                             >
-                              {anulada ? 'Anulada' : 'Completada'}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.saleItemsBox}>
-                          {v.detalles.map((d) => (
-                            <Text key={d.id} style={styles.saleItemLine}>
-                              • {d.cantidad}{' '}
-                              {d.nombre_presentacion_snapshot || d.unidad_medida_snapshot} —{' '}
-                              {d.nombre_producto_snapshot} ({d.subtotal.toFixed(2)} {v.moneda})
-                            </Text>
-                          ))}
-                        </View>
-
-                        <View style={styles.saleFooter}>
-                          <View>
-                            <Text style={styles.saleTotal}>
-                              Total: {v.total.toFixed(2)} {v.moneda}
-                            </Text>
-                            {v.moneda !== 'VES' && (
-                              <Text style={styles.cardMeta}>
-                                {v.total_ves.toFixed(2)} Bs. (Tasa {v.tasa_cambio_usada})
+                              <Text
+                                style={[
+                                  styles.statusPillText,
+                                  anulada ? styles.pillDangerText : styles.pillSuccessText,
+                                ]}
+                              >
+                                {anulada ? 'Anulada' : 'Completada'}
                               </Text>
-                            )}
+                            </View>
                           </View>
 
-                          {isAdmin && !anulada && (
-                            <TouchableOpacity
-                              style={styles.cancelSaleBtn}
-                              onPress={() => handleAnularVenta(v)}
-                            >
-                              <Ionicons name="arrow-undo-outline" size={15} color={Colors.danger} />
-                              <Text style={styles.cancelSaleText}>Anular</Text>
-                            </TouchableOpacity>
-                          )}
+                          <View style={styles.saleItemsBox}>
+                            {v.detalles.map((d) => (
+                              <Text key={d.id} style={styles.saleItemLine}>
+                                • {d.cantidad}{' '}
+                                {d.nombre_presentacion_snapshot || d.unidad_medida_snapshot} —{' '}
+                                {d.nombre_producto_snapshot} ({d.subtotal.toFixed(2)} {v.moneda})
+                              </Text>
+                            ))}
+                          </View>
+
+                          <View style={styles.saleFooter}>
+                            <View>
+                              <Text style={styles.saleTotal}>
+                                Total: {v.total.toFixed(2)} {v.moneda}
+                              </Text>
+                              {v.moneda !== 'VES' && (
+                                <Text style={styles.cardMeta}>
+                                  {v.total_ves.toFixed(2)} Bs. (Tasa {v.tasa_cambio_usada})
+                                </Text>
+                              )}
+                            </View>
+
+                            <View style={styles.saleActionsWrap}>
+                              <TouchableOpacity
+                                style={styles.whatsappSaleBtn}
+                                onPress={() => handleEnviarReciboWhatsApp(ventaAReciboInput(v))}
+                              >
+                                <Ionicons name="logo-whatsapp" size={15} color="#166534" />
+                                <Text style={styles.whatsappSaleText}>WhatsApp</Text>
+                              </TouchableOpacity>
+
+                              <TouchableOpacity
+                                style={styles.receiptSaleBtn}
+                                onPress={() => setReciboModalData(ventaAReciboInput(v))}
+                              >
+                                <Ionicons name="receipt-outline" size={15} color={Colors.primary} />
+                                <Text style={styles.receiptSaleText}>Recibo</Text>
+                              </TouchableOpacity>
+
+                              {isAdmin && !anulada && (
+                                <TouchableOpacity
+                                  style={styles.cancelSaleBtn}
+                                  onPress={() => handleAnularVenta(v)}
+                                >
+                                  <Ionicons name="arrow-undo-outline" size={15} color={Colors.danger} />
+                                  <Text style={styles.cancelSaleText}>Anular</Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          </View>
                         </View>
-                      </View>
-                    );
-                  })
+                      );
+                    })}
+
+                    {hasMoreVentas && (
+                      <Button
+                        title={
+                          loadingMoreVentas
+                            ? 'Cargando más ventas...'
+                            : `Cargar más ventas (${ventas.length} / ${totalVentas})`
+                        }
+                        variant="outline"
+                        onPress={handleCargarMasVentas}
+                        loading={loadingMoreVentas}
+                      />
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -957,6 +1282,21 @@ export default function VentasScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                {isAdmin && (
+                  <View style={styles.cajaExportWrap}>
+                    <Button
+                      title={
+                        exportingCsv
+                          ? 'Generando Excel / CSV...'
+                          : `Exportar ventas (${rango === 'hoy' ? 'Hoy' : rango}) a Excel / CSV`
+                      }
+                      variant="outline"
+                      onPress={() => handleExportarVentasCsv(rango)}
+                      loading={exportingCsv}
+                    />
+                  </View>
+                )}
 
                 {resumen ? (
                   <>
@@ -1058,6 +1398,65 @@ export default function VentasScreen() {
           </View>
         </ScrollView>
       )}
+
+      {/* Modal de Recibo / Nota de entrega compartible */}
+      <Modal
+        visible={Boolean(reciboModalData)}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setReciboModalData(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.reciboModalCard}>
+            <View style={styles.reciboModalHeader}>
+              <View style={styles.flex1}>
+                <Text style={styles.reciboModalTitle}>
+                  Recibo {reciboModalData?.numero_venta || ''}
+                </Text>
+                <Text style={styles.cardMeta}>
+                  Listo para enviar al cliente por WhatsApp o compartir
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setReciboModalData(null)}>
+                <Ionicons name="close" size={24} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.reciboPreviewBox}>
+              <Text style={styles.reciboPreviewText}>
+                {reciboModalData
+                  ? construirReciboVentaTexto({ empresa, venta: reciboModalData })
+                  : ''}
+              </Text>
+            </ScrollView>
+
+            {reciboModalData && (
+              <View style={styles.reciboModalActions}>
+                <TouchableOpacity
+                  style={styles.whatsappPrimaryBtn}
+                  onPress={() => handleEnviarReciboWhatsApp(reciboModalData)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
+                  <Text style={styles.whatsappPrimaryBtnText}>Enviar por WhatsApp</Text>
+                </TouchableOpacity>
+
+                <Button
+                  title="Compartir / Copiar recibo"
+                  variant="outline"
+                  onPress={() => handleCompartirRecibo(reciboModalData)}
+                />
+
+                <Button
+                  title="Cerrar"
+                  variant="secondary"
+                  onPress={() => setReciboModalData(null)}
+                />
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       <BarcodeScannerModal
         visible={scannerVisible}
@@ -1344,8 +1743,163 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
+  },
+  saleActionsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  whatsappSaleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  whatsappSaleText: {
+    color: '#166534',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  receiptSaleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  receiptSaleText: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  posMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  loadMoreChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.primarySoft,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    marginRight: 8,
+  },
+  loadMoreChipText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  exportHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    gap: 8,
+  },
+  exportHeaderMeta: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  exportChipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  exportChipText: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  btnDisabled: {
+    opacity: 0.65,
+  },
+  cajaExportWrap: {
+    marginBottom: 14,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: Colors.overlay,
+    justifyContent: 'center',
+    padding: 16,
+  },
+  reciboModalCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.lg,
+    padding: 18,
+    maxHeight: '88%',
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Shadows.modal,
+  },
+  reciboModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
+  },
+  reciboModalTitle: {
+    color: Colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  reciboPreviewBox: {
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    maxHeight: 300,
+    marginBottom: 14,
+  },
+  reciboPreviewText: {
+    color: Colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 20,
+    fontFamily: 'monospace',
+  },
+  reciboModalActions: {
+    gap: 10,
+  },
+  whatsappPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    borderRadius: Radius.md,
+    backgroundColor: '#16A34A',
+  },
+  whatsappPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
   saleTotal: {
     color: Colors.primary,

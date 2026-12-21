@@ -37,6 +37,31 @@ export async function getPresentacionesEmpresa(
   return (data || []).map((row) => mapPresentacion(row as Record<string, unknown>));
 }
 
+export async function getPresentacionesPorProductos(
+  empresaId: string,
+  productoIds: string[],
+  opts?: { soloActivas?: boolean }
+): Promise<Presentacion[]> {
+  if (!empresaId || productoIds.length === 0) return [];
+
+  const uniqueIds = Array.from(new Set(productoIds));
+  let query = supabase
+    .from('presentaciones')
+    .select('*')
+    .eq('empresa_id', empresaId)
+    .in('producto_id', uniqueIds)
+    .order('es_predeterminada', { ascending: false })
+    .order('nombre', { ascending: true });
+
+  if (opts?.soloActivas) {
+    query = query.eq('activa', true);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map((row) => mapPresentacion(row as Record<string, unknown>));
+}
+
 export async function getPresentacionesPorProducto(
   empresaId: string,
   productoId: string,

@@ -98,15 +98,46 @@ export async function registrarVenta(params: {
   };
 }
 
+function mapVentaRow(row: Record<string, unknown>): VentaConDetalles {
+  const rawDetalles = Array.isArray(row.detalles)
+    ? (row.detalles as Record<string, unknown>[])
+    : [];
+  const detalles: VentaDetalle[] = rawDetalles.map((d) => ({
+    ...(d as VentaDetalle),
+    cantidad: Number(d.cantidad ?? 0),
+    factor_conversion_usado: Number(d.factor_conversion_usado ?? 1),
+    cantidad_base: Number(d.cantidad_base ?? 0),
+    precio_unitario: Number(d.precio_unitario ?? 0),
+    costo_unitario_base: Number(d.costo_unitario_base ?? 0),
+    subtotal: Number(d.subtotal ?? 0),
+    costo_total: Number(d.costo_total ?? 0),
+  }));
+
+  return {
+    ...(row as VentaConDetalles),
+    tasa_cambio_usada: Number(row.tasa_cambio_usada ?? 1),
+    subtotal: Number(row.subtotal ?? 0),
+    total: Number(row.total ?? 0),
+    total_ves: Number(row.total_ves ?? 0),
+    costo_total: Number(row.costo_total ?? 0),
+    margen_bruto: Number(row.margen_bruto ?? 0),
+    deposito: unwrapSingle(row.deposito),
+    detalles,
+  };
+}
+
 export async function getVentas(
   empresaId: string,
-  opts?: { limite?: number }
+  opts?: { limite?: number; offset?: number; desdeIso?: string; hastaIso?: string }
 ): Promise<VentaConDetalles[]> {
   if (!empresaId) {
     throw new Error('Se requiere una empresa activa para consultar ventas.');
   }
 
-  const { data, error } = await supabase
+  const limite = Math.max(1, Math.min(opts?.limite ?? 60, 500));
+  const offset = Math.max(0, opts?.offset ?? 0);
+
+  let query = supabase
     .from('ventas')
     .select(
       `
@@ -117,37 +148,94 @@ export async function getVentas(
     )
     .eq('empresa_id', empresaId)
     .order('created_at', { ascending: false })
-    .limit(opts?.limite ?? 60);
+    .range(offset, offset + limite - 1);
 
+  if (opts?.desdeIso) {
+    query = query.gte('created_at', opts.desdeIso);
+  }
+  if (opts?.hastaIso) {
+    query = query.lte('created_at', opts.hastaIso);
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
 
-  return (data || []).map((row: Record<string, unknown>) => {
-    const rawDetalles = Array.isArray(row.detalles)
-      ? (row.detalles as Record<string, unknown>[])
-      : [];
-    const detalles: VentaDetalle[] = rawDetalles.map((d) => ({
-      ...(d as VentaDetalle),
-      cantidad: Number(d.cantidad ?? 0),
-      factor_conversion_usado: Number(d.factor_conversion_usado ?? 1),
-      cantidad_base: Number(d.cantidad_base ?? 0),
-      precio_unitario: Number(d.precio_unitario ?? 0),
-      costo_unitario_base: Number(d.costo_unitario_base ?? 0),
-      subtotal: Number(d.subtotal ?? 0),
-      costo_total: Number(d.costo_total ?? 0),
-    }));
+  return (data || []).map((row) => mapVentaRow(row as Record<string, unknown>));
+}
 
-    return {
-      ...(row as VentaConDetalles),
-      tasa_cambio_usada: Number(row.tasa_cambio_usada ?? 1),
-      subtotal: Number(row.subtotal ?? 0),
-      total: Number(row.total ?? 0),
-      total_ves: Number(row.total_ves ?? 0),
-      costo_total: Number(row.costo_total ?? 0),
-      margen_bruto: Number(row.margen_bruto ?? 0),
-      deposito: unwrapSingle(row.deposito),
-      detalles,
-    };
-  });
+export async function getVentasPaginadas(
+  empresaId: string,
+  opts?: { limit?: number; offset?: number; desdeIso?: string; hastaIso?: string }
+): Promise<{ items: VentaConDetalles[]; total: number; hasMore: boolean }> {
+  if (!empresaId) {
+    throw new Error('Se requiere una empresa activa para consultar ventas.');
+  }
+
+  const limit = Math.max(1, Math.min(opts?.limit ?? 30, 100));
+  const offset = Math.max(0, opts?.offset ?? 0);
+
+  let query = supabase
+    .from('ventas')
+    .select(
+      `
+      *,
+      deposito:depositos(id, nombre, codigo),
+      detalles:ventas_detalle(*)
+    `,
+      { count: 'exact' }
+    )
+    .eq('empresa_id', empresaId)
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (opts?.desdeIso) {
+    query = query.gte('created_at', opts.desdeIso);
+  }
+  if (opts?.hastaIso) {
+    query = query.lte('created_at', opts.hastaIso);
+  }
+
+  const { data, error, count } = await query;
+  if (error) throw error;
+
+  const items = (data || []).map((row) => mapVentaRow(row as Record<string, unknown>));
+  const total = typeof count === 'number' ? count : offset + items.length;
+  return {
+    items,
+    total,
+    hasMore: offset + items.length < total,
+  };
+}
+
+/**
+ * Descarga todas las ventas de un período en lotes de 500 para exportación CSV/Excel.
+ */
+export async function exportarVentasPeriodo(
+  empresaId: string,
+  desdeIso: string,
+  hastaIso: string,
+  opts?: { maxRows?: number }
+): Promise<VentaConDetalles[]> {
+  if (!empresaId) {
+    throw new Error('Se requiere una empresa activa para exportar ventas.');
+  }
+
+  const pageSize = 500;
+  const maxRows = Math.max(500, Math.min(opts?.maxRows ?? 10000, 20000));
+  const acumulado: VentaConDetalles[] = [];
+
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const batch = await getVentas(empresaId, {
+      limite: pageSize,
+      offset,
+      desdeIso,
+      hastaIso,
+    });
+    acumulado.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+
+  return acumulado;
 }
 
 export async function anularVenta(

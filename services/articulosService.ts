@@ -4,9 +4,43 @@ import { encolarMovimientoOffline, generarMutationId } from './offlineQueue';
 import { formatearErrorSuscripcion } from './suscripcionesService';
 import {
   MovimientoInventarioPayload,
+  Presentacion,
   Producto,
   ProductoConDetalles,
 } from '@/types/database.types';
+
+function mapProductoConDetalles(row: Record<string, unknown>): ProductoConDetalles {
+  const rawCat = row.categoria;
+  const categoria = Array.isArray(rawCat) ? rawCat[0] ?? null : rawCat ?? null;
+  const stocks = Array.isArray(row.inventario_stock)
+    ? (row.inventario_stock as { cantidad?: number | string | null }[])
+    : [];
+  const stock_total = stocks.reduce((acc, item) => acc + Number(item.cantidad ?? 0), 0);
+
+  const { inventario_stock: _ignored, ...rest } = row;
+  return {
+    ...(rest as Producto),
+    precio_base: Number(rest.precio_base ?? 0),
+    costo_base: Number(rest.costo_base ?? 0),
+    categoria,
+    stock_total,
+  } as ProductoConDetalles;
+}
+
+function sanitizarTerminoPostgrest(raw: string): string {
+  // Evita caracteres que rompen la sintaxis de filtros `.or(...)` en PostgREST
+  return raw
+    .trim()
+    .replace(/[,()*%\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export type PaginatedProductosResult = {
+  items: ProductoConDetalles[];
+  total: number;
+  hasMore: boolean;
+};
 
 /**
  * Obtener productos activos (no eliminados lógicamente) de la empresa autorizada.
@@ -54,23 +88,181 @@ export async function getProductosConStock(
   const { data, error } = await query;
   if (error) throw error;
 
-  return (data || []).map((row: Record<string, unknown>) => {
-    const rawCat = row.categoria;
-    const categoria = Array.isArray(rawCat) ? rawCat[0] ?? null : rawCat ?? null;
-    const stocks = Array.isArray(row.inventario_stock)
-      ? (row.inventario_stock as { cantidad?: number | string | null }[])
-      : [];
-    const stock_total = stocks.reduce((acc, item) => acc + Number(item.cantidad ?? 0), 0);
+  return (data || []).map((row) => mapProductoConDetalles(row as Record<string, unknown>));
+}
 
-    const { inventario_stock: _ignored, ...rest } = row;
-    return {
-      ...(rest as Producto),
-      precio_base: Number(rest.precio_base ?? 0),
-      costo_base: Number(rest.costo_base ?? 0),
-      categoria,
-      stock_total,
-    } as ProductoConDetalles;
-  });
+/**
+ * Consulta paginada y con búsqueda en servidor (soporta catálogos de 5.000+ productos
+ * sin superar el límite de 1.000 filas por consulta de PostgREST ni colgar el dispositivo).
+ */
+export async function getProductosConStockPaginados(
+  empresaId: string,
+  opts?: {
+    limit?: number;
+    offset?: number;
+    busqueda?: string;
+    categoriaId?: string;
+    soloActivos?: boolean;
+  }
+): Promise<PaginatedProductosResult> {
+  if (!empresaId) {
+    throw new Error('Se requiere una empresa activa para consultar productos.');
+  }
+
+  const limit = Math.max(1, Math.min(opts?.limit ?? 30, 100));
+  const offset = Math.max(0, opts?.offset ?? 0);
+
+  let query = supabase
+    .from('productos')
+    .select('*, categoria:categorias(id, nombre, activa), inventario_stock(cantidad)', {
+      count: 'exact',
+    })
+    .eq('empresa_id', empresaId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (opts?.soloActivos) {
+    query = query.eq('activo', true);
+  }
+
+  if (opts?.categoriaId === 'NONE') {
+    query = query.is('categoria_id', null);
+  } else if (opts?.categoriaId && opts.categoriaId !== 'ALL') {
+    query = query.eq('categoria_id', opts.categoriaId);
+  }
+
+  const term = sanitizarTerminoPostgrest(opts?.busqueda || '');
+  if (term) {
+    query = query.or(
+      `nombre.ilike.%${term}%,sku.ilike.%${term}%,codigo_barras.ilike.%${term}%`
+    );
+  }
+
+  const { data, error, count } = await query;
+  if (error) throw error;
+
+  const items = (data || []).map((row) => mapProductoConDetalles(row as Record<string, unknown>));
+  const total = typeof count === 'number' ? count : offset + items.length;
+  return {
+    items,
+    total,
+    hasMore: offset + items.length < total,
+  };
+}
+
+/**
+ * Busca directamente en servidor un producto o presentación activa por código de barras o SKU.
+ * Permite que el escáner encuentre el artículo #4.500 aunque solo haya 30 cargados en memoria.
+ */
+export async function buscarProductoPorCodigoBarras(
+  empresaId: string,
+  rawCode: string
+): Promise<{ producto: Producto; presentacion: Presentacion | null } | null> {
+  const code = rawCode.trim().toUpperCase();
+  if (!empresaId || !code) return null;
+
+  const safeCode = sanitizarTerminoPostgrest(code);
+  if (!safeCode) return null;
+
+  // 1. Coincidencia exacta en presentaciones activas
+  const { data: presRows, error: presErr } = await supabase
+    .from('presentaciones')
+    .select('*')
+    .eq('empresa_id', empresaId)
+    .eq('activa', true)
+    .ilike('codigo_barras', safeCode)
+    .limit(1);
+
+  if (!presErr && presRows && presRows.length > 0) {
+    const rawPres = presRows[0] as Record<string, unknown>;
+    const presentacion: Presentacion = {
+      ...(rawPres as Presentacion),
+      factor_conversion: Number(rawPres.factor_conversion ?? 1),
+      precio_venta:
+        rawPres.precio_venta !== null && rawPres.precio_venta !== undefined
+          ? Number(rawPres.precio_venta)
+          : null,
+    };
+    const { data: prodRow } = await supabase
+      .from('productos')
+      .select('*')
+      .eq('empresa_id', empresaId)
+      .eq('id', presentacion.producto_id)
+      .eq('activo', true)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (prodRow) {
+      const p = prodRow as Producto;
+      return {
+        producto: {
+          ...p,
+          precio_base: Number(p.precio_base ?? 0),
+          costo_base: Number(p.costo_base ?? 0),
+        },
+        presentacion,
+      };
+    }
+  }
+
+  // 2. Coincidencia exacta en productos por codigo_barras o sku
+  const { data: prodRows, error: prodErr } = await supabase
+    .from('productos')
+    .select('*')
+    .eq('empresa_id', empresaId)
+    .eq('activo', true)
+    .is('deleted_at', null)
+    .or(`codigo_barras.ilike.${safeCode},sku.ilike.${safeCode}`)
+    .limit(1);
+
+  if (prodErr || !prodRows || prodRows.length === 0) return null;
+
+  const prod = prodRows[0] as Producto;
+  return {
+    producto: {
+      ...prod,
+      precio_base: Number(prod.precio_base ?? 0),
+      costo_base: Number(prod.costo_base ?? 0),
+    },
+    presentacion: null,
+  };
+}
+
+/**
+ * Descarga el catálogo completo en lotes de 1.000 para exportación CSV/Excel
+ * sin sufrir truncamiento en tiendas de 5.000+ productos.
+ */
+export async function exportarTodosProductosConStock(
+  empresaId: string,
+  opts?: { maxRows?: number }
+): Promise<ProductoConDetalles[]> {
+  if (!empresaId) {
+    throw new Error('Se requiere una empresa activa para exportar productos.');
+  }
+
+  const pageSize = 1000;
+  const maxRows = Math.max(1000, Math.min(opts?.maxRows ?? 25000, 50000));
+  const acumulado: ProductoConDetalles[] = [];
+
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('productos')
+      .select('*, categoria:categorias(id, nombre, activa), inventario_stock(cantidad)')
+      .eq('empresa_id', empresaId)
+      .is('deleted_at', null)
+      .order('nombre', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw error;
+    const rows = (data || []).map((row) =>
+      mapProductoConDetalles(row as Record<string, unknown>)
+    );
+    acumulado.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+
+  return acumulado;
 }
 
 function validarDatosProducto(input: {
