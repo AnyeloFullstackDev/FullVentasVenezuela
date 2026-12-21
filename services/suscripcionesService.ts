@@ -176,7 +176,7 @@ export async function crearEnlaceCheckoutSuscripcion(
     if (!token) {
       return {
         ok: false,
-        error: 'No se pudo emitir el token seguro de 15 minutos. Usa WhatsApp oficial.',
+        error: 'No se pudo emitir el enlace seguro de pago. Usa WhatsApp oficial.',
       };
     }
     return {

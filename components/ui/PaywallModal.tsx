@@ -90,7 +90,7 @@ export default function PaywallModal() {
     Linking.openURL(res.url).catch(() => {
       notifyMessage(
         'No se pudo abrir el navegador',
-        `Abre este enlace seguro en tu navegador (válido 15 min):\n${res.url}`
+        `Abre este enlace seguro en tu navegador:\n${res.url}`
       );
     });
   };
@@ -183,7 +183,7 @@ export default function PaywallModal() {
                   />
                   {BILLING_WEB_URL ? (
                     <Button
-                      title="Pagar con enlace seguro (15 min)"
+                      title="Pagar con enlace seguro"
                       variant="outline"
                       onPress={() => {
                         void handleEnlaceSeguro(plan);
