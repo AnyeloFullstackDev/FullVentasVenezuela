@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import {
   CatalogoPublicoRealtimeRow,
+  MetodosPagoTienda,
   TiendaPublicaData,
 } from '@/types/database.types';
 
@@ -133,6 +134,7 @@ export async function actualizarConfigTiendaPublica(params: {
   horarioApertura?: string | null;
   horarioCierre?: string | null;
   diasAtencion?: number[] | null;
+  metodosPagoTienda?: MetodosPagoTienda | null;
 }): Promise<{
   slug: string;
   tienda_publica_activa: boolean;
@@ -142,6 +144,7 @@ export async function actualizarConfigTiendaPublica(params: {
   horario_cierre: string | null;
   dias_atencion: number[];
   zona_horaria: string;
+  metodos_pago_tienda?: MetodosPagoTienda;
 }> {
   const { data, error } = await supabase.rpc('actualizar_config_tienda_publica', {
     p_empresa_id: params.empresaId,
@@ -151,6 +154,7 @@ export async function actualizarConfigTiendaPublica(params: {
     p_horario_apertura: params.horarioApertura !== undefined ? params.horarioApertura : null,
     p_horario_cierre: params.horarioCierre !== undefined ? params.horarioCierre : null,
     p_dias_atencion: params.diasAtencion !== undefined ? params.diasAtencion : null,
+    p_metodos_pago_tienda: params.metodosPagoTienda !== undefined ? params.metodosPagoTienda : null,
   });
 
   if (error) {
@@ -166,5 +170,6 @@ export async function actualizarConfigTiendaPublica(params: {
     horario_cierre: string | null;
     dias_atencion: number[];
     zona_horaria: string;
+    metodos_pago_tienda?: MetodosPagoTienda;
   };
 }

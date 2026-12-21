@@ -17,7 +17,7 @@ export type PedidoWeb = {
   estado: 'pendiente' | 'aprobado' | 'rechazado';
   cliente_nombre: string | null;
   cliente_telefono: string | null;
-  metodo_pago: 'pago_movil' | 'transferencia' | 'efectivo';
+  metodo_pago: 'pago_movil' | 'transferencia' | 'binance' | 'zinli' | 'efectivo' | 'otro';
   banco_origen: string | null;
   referencia_pago: string | null;
   moneda: string;

@@ -38,6 +38,43 @@ export type Presentacion = {
   updated_at?: string;
 };
 
+export type MetodosPagoTienda = {
+  mostrar_en_web?: boolean;
+  pago_movil?: {
+    activo?: boolean;
+    banco?: string;
+    documento?: string;
+    telefono?: string;
+    titular?: string;
+  };
+  transferencia?: {
+    activo?: boolean;
+    banco?: string;
+    numero_cuenta?: string;
+    documento?: string;
+    titular?: string;
+  };
+  binance?: {
+    activo?: boolean;
+    pay_id?: string;
+    titular?: string;
+  };
+  zinli?: {
+    activo?: boolean;
+    correo?: string;
+    titular?: string;
+  };
+  efectivo?: {
+    activo?: boolean;
+    nota?: string;
+  };
+  otro?: {
+    activo?: boolean;
+    nombre?: string;
+    detalles?: string;
+  };
+};
+
 export type Empresa = {
   id: string;
   nombre: string;
@@ -55,6 +92,7 @@ export type Empresa = {
   horario_cierre?: string | null;
   dias_atencion?: number[] | null;
   zona_horaria?: string | null;
+  metodos_pago_tienda?: MetodosPagoTienda | null;
   created_at?: string;
   updated_at?: string;
 };

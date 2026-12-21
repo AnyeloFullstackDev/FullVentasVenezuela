@@ -31,7 +31,10 @@ type FiltroEstado = 'pendiente' | 'aprobado' | 'rechazado';
 const METODO_LABELS: Record<PedidoWeb['metodo_pago'], string> = {
   pago_movil: 'Pago Móvil',
   transferencia: 'Transferencia',
+  binance: 'Binance Pay',
+  zinli: 'Zinli',
   efectivo: 'Efectivo',
+  otro: 'Otro método',
 };
 
 export default function PedidosWebScreen() {

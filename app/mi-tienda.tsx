@@ -12,6 +12,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
 import { actualizarConfigTiendaPublica } from '@/services/tiendaPublicaService';
+import type { MetodosPagoTienda } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import QrCodeView from '@/components/ui/QrCodeView';
@@ -57,6 +58,45 @@ function format12h(hhmm: string): string {
   return `${h12}:${mStr} ${period}`;
 }
 
+function defaultMetodosPago(raw?: MetodosPagoTienda | null): Required<MetodosPagoTienda> {
+  return {
+    mostrar_en_web: Boolean(raw?.mostrar_en_web),
+    pago_movil: {
+      activo: Boolean(raw?.pago_movil?.activo),
+      banco: raw?.pago_movil?.banco || '',
+      documento: raw?.pago_movil?.documento || '',
+      telefono: raw?.pago_movil?.telefono || '',
+      titular: raw?.pago_movil?.titular || '',
+    },
+    transferencia: {
+      activo: Boolean(raw?.transferencia?.activo),
+      banco: raw?.transferencia?.banco || '',
+      numero_cuenta: raw?.transferencia?.numero_cuenta || '',
+      documento: raw?.transferencia?.documento || '',
+      titular: raw?.transferencia?.titular || '',
+    },
+    binance: {
+      activo: Boolean(raw?.binance?.activo),
+      pay_id: raw?.binance?.pay_id || '',
+      titular: raw?.binance?.titular || '',
+    },
+    zinli: {
+      activo: Boolean(raw?.zinli?.activo),
+      correo: raw?.zinli?.correo || '',
+      titular: raw?.zinli?.titular || '',
+    },
+    efectivo: {
+      activo: raw?.efectivo?.activo !== undefined ? Boolean(raw.efectivo.activo) : true,
+      nota: raw?.efectivo?.nota || '',
+    },
+    otro: {
+      activo: Boolean(raw?.otro?.activo),
+      nombre: raw?.otro?.nombre || '',
+      detalles: raw?.otro?.detalles || '',
+    },
+  };
+}
+
 export default function MiTiendaScreen() {
   const { empresaId, empresa, rol, refrescarEmpresa } = useAuth();
   const isAdmin = rol === 'admin';
@@ -68,12 +108,18 @@ export default function MiTiendaScreen() {
   const [aperturaDraft, setAperturaDraft] = useState<string | null>(null);
   const [cierreDraft, setCierreDraft] = useState<string | null>(null);
   const [diasDraft, setDiasDraft] = useState<number[] | null>(null);
+  const [metodosDraft, setMetodosDraft] = useState<Required<MetodosPagoTienda> | null>(null);
   const [saving, setSaving] = useState(false);
 
   const slug = (empresa?.slug || '').trim().toLowerCase();
   const activa = activaDraft ?? (empresa?.tienda_publica_activa ?? true);
   const mostrarStock = mostrarStockDraft ?? (empresa?.mostrar_stock_publico ?? true);
   const whatsapp = whatsappDraft ?? (empresa?.whatsapp_pedidos || empresa?.telefono || '');
+  const metodosPago = metodosDraft ?? defaultMetodosPago(empresa?.metodos_pago_tienda);
+
+  const updateMetodos = (updater: (prev: Required<MetodosPagoTienda>) => Required<MetodosPagoTienda>) => {
+    setMetodosDraft((prev) => updater(prev ?? defaultMetodosPago(empresa?.metodos_pago_tienda)));
+  };
 
   const aperturaGuardada = normalizeHHMM(empresa?.horario_apertura);
   const cierreGuardado = normalizeHHMM(empresa?.horario_cierre);
@@ -121,10 +167,14 @@ export default function MiTiendaScreen() {
         horarioApertura: horarioActivo ? apertura : '',
         horarioCierre: horarioActivo ? cierre : '',
         diasAtencion: horarioActivo ? diasAtencion : null,
+        metodosPagoTienda: metodosPago,
       });
       setActivaDraft(updated.tienda_publica_activa);
       setMostrarStockDraft(updated.mostrar_stock_publico);
       setWhatsappDraft(updated.whatsapp_pedidos || '');
+      if (updated.metodos_pago_tienda) {
+        setMetodosDraft(defaultMetodosPago(updated.metodos_pago_tienda));
+      }
       const hasSchedule = Boolean(updated.horario_apertura && updated.horario_cierre);
       setHorarioActivoDraft(hasSchedule);
       if (updated.horario_apertura) setAperturaDraft(normalizeHHMM(updated.horario_apertura));
@@ -353,6 +403,271 @@ export default function MiTiendaScreen() {
           </View>
         ) : null}
 
+        {/* Métodos de pago de la tienda (control de privacidad por empresa) */}
+        <View style={styles.switchRow}>
+          <View style={styles.switchInfo}>
+            <Text style={styles.switchTitle}>Mostrar datos de pago en el carrito web</Text>
+            <Text style={styles.switchSub}>
+              Si lo apagas, tus clientes coordinarán el pago solo por tu WhatsApp (cero datos
+              bancarios en la web). Si lo activas, aparecerán solo dentro del carrito al confirmar.
+            </Text>
+          </View>
+          <Switch
+            value={metodosPago.mostrar_en_web}
+            onValueChange={(val) => updateMetodos((p) => ({ ...p, mostrar_en_web: val }))}
+            disabled={!isAdmin}
+            trackColor={{ false: Colors.border, true: Colors.secondary }}
+            thumbColor={metodosPago.mostrar_en_web ? Colors.primary : Colors.surface}
+          />
+        </View>
+
+        {metodosPago.mostrar_en_web ? (
+          <View style={styles.paymentBox}>
+            <Text style={styles.paymentSectionHeading}>Métodos de pago aceptados</Text>
+
+            {/* Pago Móvil */}
+            <View style={styles.methodHeaderRow}>
+              <Text style={styles.methodTitle}>Pago Móvil (Bs.)</Text>
+              <Switch
+                value={Boolean(metodosPago.pago_movil.activo)}
+                onValueChange={(val) =>
+                  updateMetodos((p) => ({ ...p, pago_movil: { ...p.pago_movil, activo: val } }))
+                }
+                disabled={!isAdmin}
+                trackColor={{ false: Colors.border, true: Colors.secondary }}
+                thumbColor={metodosPago.pago_movil.activo ? Colors.primary : Colors.surface}
+              />
+            </View>
+            {metodosPago.pago_movil.activo ? (
+              <View style={styles.methodFields}>
+                <Input
+                  label="Banco"
+                  placeholder="ej: Banco de Venezuela (0102)"
+                  value={metodosPago.pago_movil.banco || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, pago_movil: { ...p.pago_movil, banco: t } }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Cédula o RIF"
+                  placeholder="ej: J-12345678-9 o V-12345678"
+                  value={metodosPago.pago_movil.documento || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, pago_movil: { ...p.pago_movil, documento: t } }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Teléfono"
+                  placeholder="ej: 04121234567"
+                  keyboardType="phone-pad"
+                  value={metodosPago.pago_movil.telefono || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, pago_movil: { ...p.pago_movil, telefono: t } }))
+                  }
+                  editable={isAdmin}
+                />
+              </View>
+            ) : null}
+
+            {/* Transferencia bancaria */}
+            <View style={styles.methodHeaderRow}>
+              <Text style={styles.methodTitle}>Transferencia Bancaria</Text>
+              <Switch
+                value={Boolean(metodosPago.transferencia.activo)}
+                onValueChange={(val) =>
+                  updateMetodos((p) => ({
+                    ...p,
+                    transferencia: { ...p.transferencia, activo: val },
+                  }))
+                }
+                disabled={!isAdmin}
+                trackColor={{ false: Colors.border, true: Colors.secondary }}
+                thumbColor={metodosPago.transferencia.activo ? Colors.primary : Colors.surface}
+              />
+            </View>
+            {metodosPago.transferencia.activo ? (
+              <View style={styles.methodFields}>
+                <Input
+                  label="Banco"
+                  placeholder="ej: Banesco / Mercantil / BDV"
+                  value={metodosPago.transferencia.banco || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({
+                      ...p,
+                      transferencia: { ...p.transferencia, banco: t },
+                    }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Número de cuenta"
+                  placeholder="20 dígitos"
+                  keyboardType="number-pad"
+                  value={metodosPago.transferencia.numero_cuenta || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({
+                      ...p,
+                      transferencia: { ...p.transferencia, numero_cuenta: t },
+                    }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Cédula / RIF y Titular"
+                  placeholder="ej: J-12345678-9 · Inversiones Demo"
+                  value={metodosPago.transferencia.titular || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({
+                      ...p,
+                      transferencia: { ...p.transferencia, titular: t },
+                    }))
+                  }
+                  editable={isAdmin}
+                />
+              </View>
+            ) : null}
+
+            {/* Binance Pay */}
+            <View style={styles.methodHeaderRow}>
+              <Text style={styles.methodTitle}>Binance Pay (USDT)</Text>
+              <Switch
+                value={Boolean(metodosPago.binance.activo)}
+                onValueChange={(val) =>
+                  updateMetodos((p) => ({ ...p, binance: { ...p.binance, activo: val } }))
+                }
+                disabled={!isAdmin}
+                trackColor={{ false: Colors.border, true: Colors.secondary }}
+                thumbColor={metodosPago.binance.activo ? Colors.primary : Colors.surface}
+              />
+            </View>
+            {metodosPago.binance.activo ? (
+              <View style={styles.methodFields}>
+                <Input
+                  label="Binance Pay ID o Correo"
+                  placeholder="ej: 228432846 o correo@ejemplo.com"
+                  value={metodosPago.binance.pay_id || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, binance: { ...p.binance, pay_id: t } }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Nombre / Titular"
+                  placeholder="ej: Mi Comercio"
+                  value={metodosPago.binance.titular || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, binance: { ...p.binance, titular: t } }))
+                  }
+                  editable={isAdmin}
+                />
+              </View>
+            ) : null}
+
+            {/* Zinli */}
+            <View style={styles.methodHeaderRow}>
+              <Text style={styles.methodTitle}>Zinli (USD)</Text>
+              <Switch
+                value={Boolean(metodosPago.zinli.activo)}
+                onValueChange={(val) =>
+                  updateMetodos((p) => ({ ...p, zinli: { ...p.zinli, activo: val } }))
+                }
+                disabled={!isAdmin}
+                trackColor={{ false: Colors.border, true: Colors.secondary }}
+                thumbColor={metodosPago.zinli.activo ? Colors.primary : Colors.surface}
+              />
+            </View>
+            {metodosPago.zinli.activo ? (
+              <View style={styles.methodFields}>
+                <Input
+                  label="Correo Zinli"
+                  placeholder="ej: pagos@micomercio.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={metodosPago.zinli.correo || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, zinli: { ...p.zinli, correo: t } }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Titular"
+                  placeholder="Nombre del titular"
+                  value={metodosPago.zinli.titular || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, zinli: { ...p.zinli, titular: t } }))
+                  }
+                  editable={isAdmin}
+                />
+              </View>
+            ) : null}
+
+            {/* Efectivo */}
+            <View style={styles.methodHeaderRow}>
+              <Text style={styles.methodTitle}>Efectivo</Text>
+              <Switch
+                value={Boolean(metodosPago.efectivo.activo)}
+                onValueChange={(val) =>
+                  updateMetodos((p) => ({ ...p, efectivo: { ...p.efectivo, activo: val } }))
+                }
+                disabled={!isAdmin}
+                trackColor={{ false: Colors.border, true: Colors.secondary }}
+                thumbColor={metodosPago.efectivo.activo ? Colors.primary : Colors.surface}
+              />
+            </View>
+            {metodosPago.efectivo.activo ? (
+              <View style={styles.methodFields}>
+                <Input
+                  label="Indicaciones (opcional)"
+                  placeholder="ej: Efectivo USD o Bs. al retirar en tienda o delivery"
+                  value={metodosPago.efectivo.nota || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, efectivo: { ...p.efectivo, nota: t } }))
+                  }
+                  editable={isAdmin}
+                />
+              </View>
+            ) : null}
+
+            {/* Otro método */}
+            <View style={styles.methodHeaderRow}>
+              <Text style={styles.methodTitle}>Otro método (Zelle, PayPal, etc.)</Text>
+              <Switch
+                value={Boolean(metodosPago.otro.activo)}
+                onValueChange={(val) =>
+                  updateMetodos((p) => ({ ...p, otro: { ...p.otro, activo: val } }))
+                }
+                disabled={!isAdmin}
+                trackColor={{ false: Colors.border, true: Colors.secondary }}
+                thumbColor={metodosPago.otro.activo ? Colors.primary : Colors.surface}
+              />
+            </View>
+            {metodosPago.otro.activo ? (
+              <View style={styles.methodFields}>
+                <Input
+                  label="Nombre del método"
+                  placeholder="ej: Zelle / PayPal / Banesco Panamá"
+                  value={metodosPago.otro.nombre || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, otro: { ...p.otro, nombre: t } }))
+                  }
+                  editable={isAdmin}
+                />
+                <Input
+                  label="Datos o instrucciones"
+                  placeholder="Correo, cuenta o nota para el comprador"
+                  value={metodosPago.otro.detalles || ''}
+                  onChangeText={(t) =>
+                    updateMetodos((p) => ({ ...p, otro: { ...p.otro, detalles: t } }))
+                  }
+                  editable={isAdmin}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         {isAdmin ? (
           <Button
             title="Guardar configuración web"
@@ -577,6 +892,37 @@ const styles = StyleSheet.create({
   },
   dayChipTextActive: {
     color: Colors.onPrimary,
+  },
+  paymentBox: {
+    marginTop: 6,
+    padding: 12,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  paymentSectionHeading: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
+    marginBottom: 8,
+  },
+  methodHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  methodTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  methodFields: {
+    paddingBottom: 6,
   },
   readOnlyNote: {
     color: Colors.textSecondary,
