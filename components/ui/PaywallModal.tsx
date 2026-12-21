@@ -12,6 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
 import {
   buildPlanHighlights,
+  crearEnlaceCheckoutSuscripcion,
   crearEnlaceWhatsAppSuscripcion,
   getPlanesActivos,
 } from '@/services/suscripcionesService';
@@ -19,6 +20,8 @@ import { PlanComercial } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import { notifyMessage } from '@/components/ui/confirmAction';
 import { Colors, Radius, Shadows } from '@/constants/colors';
+
+const BILLING_WEB_URL = (process.env.EXPO_PUBLIC_BILLING_WEB_URL || '').trim().replace(/\/+$/, '');
 
 function formatFechaLocal(iso?: string | null): string {
   if (!iso) return '—';
@@ -74,6 +77,20 @@ export default function PaywallModal() {
       notifyMessage(
         'No se pudo abrir WhatsApp',
         `Escríbenos directamente a nuestro WhatsApp oficial para activar ${plan.nombre}:\n${waUrl}`
+      );
+    });
+  };
+
+  const handleEnlaceSeguro = async (plan: PlanComercial) => {
+    const res = await crearEnlaceCheckoutSuscripcion(BILLING_WEB_URL, plan.codigo);
+    if (!res.ok) {
+      notifyMessage('Enlace seguro no disponible', res.error);
+      return;
+    }
+    Linking.openURL(res.url).catch(() => {
+      notifyMessage(
+        'No se pudo abrir el navegador',
+        `Abre este enlace seguro en tu navegador (válido 15 min):\n${res.url}`
       );
     });
   };
@@ -160,10 +177,20 @@ export default function PaywallModal() {
                     </Text>
                   ))}
                   <Button
-                    title={`Hablar por WhatsApp (${plan.nombre})`}
+                    title={`Activar ${plan.nombre} por WhatsApp`}
                     onPress={() => handleSeleccionarPlan(plan)}
                     style={styles.planBtn}
                   />
+                  {BILLING_WEB_URL ? (
+                    <Button
+                      title="Pagar con enlace seguro (15 min)"
+                      variant="outline"
+                      onPress={() => {
+                        void handleEnlaceSeguro(plan);
+                      }}
+                      style={styles.planSecondaryBtn}
+                    />
+                  ) : null}
                 </View>
               ))
             )}
@@ -306,6 +333,11 @@ const styles = StyleSheet.create({
   },
   planBtn: {
     minHeight: 44,
+    marginTop: 8,
+  },
+  planSecondaryBtn: {
+    minHeight: 42,
+    marginTop: 8,
   },
   footerActions: {
     marginTop: 12,

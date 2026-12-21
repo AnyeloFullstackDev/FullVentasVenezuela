@@ -14,6 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   buildPlanHighlights,
   construirResumenPlanesCompartible,
+  crearEnlaceCheckoutSuscripcion,
   crearEnlaceWhatsAppSuscripcion,
   getPlanesActivos,
 } from '@/services/suscripcionesService';
@@ -21,6 +22,8 @@ import { PlanComercial } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import { notifyMessage } from '@/components/ui/confirmAction';
 import { Colors, Radius, Shadows } from '@/constants/colors';
+
+const BILLING_WEB_URL = (process.env.EXPO_PUBLIC_BILLING_WEB_URL || '').trim().replace(/\/+$/, '');
 
 function formatFechaLocal(iso?: string | null): string {
   if (!iso) return '—';
@@ -222,28 +225,53 @@ export default function PlanesScreen() {
                     <Text style={styles.currentBadgeText}>Plan actual</Text>
                   </View>
                 ) : !plan.es_trial ? (
-                  <Button
-                    title={
-                      esActual && suscripcion?.en_gracia
-                        ? `Renovar ${plan.nombre} por WhatsApp`
-                        : `Hablar por WhatsApp (${plan.nombre})`
-                    }
-                    variant={esActual ? 'primary' : 'outline'}
-                    onPress={() => {
-                      const waUrl = crearEnlaceWhatsAppSuscripcion({
-                        plan,
-                        empresaNombre: empresa?.nombre,
-                        empresaRif: empresa?.identificacion_fiscal,
-                      });
-                      Linking.openURL(waUrl).catch(() => {
-                        notifyMessage(
-                          'No se pudo abrir WhatsApp',
-                          `Escríbenos directamente a nuestro WhatsApp oficial:\n${waUrl}`
-                        );
-                      });
-                    }}
-                    style={styles.planBtn}
-                  />
+                  <View style={styles.planActions}>
+                    <Button
+                      title={
+                        esActual && suscripcion?.en_gracia
+                          ? `Renovar ${plan.nombre} por WhatsApp`
+                          : `Activar ${plan.nombre} por WhatsApp`
+                      }
+                      variant="primary"
+                      onPress={() => {
+                        const waUrl = crearEnlaceWhatsAppSuscripcion({
+                          plan,
+                          empresaNombre: empresa?.nombre,
+                          empresaRif: empresa?.identificacion_fiscal,
+                        });
+                        Linking.openURL(waUrl).catch(() => {
+                          notifyMessage(
+                            'No se pudo abrir WhatsApp',
+                            `Escríbenos directamente a nuestro WhatsApp oficial:\n${waUrl}`
+                          );
+                        });
+                      }}
+                      style={styles.planBtn}
+                    />
+                    {BILLING_WEB_URL ? (
+                      <Button
+                        title="Pagar con enlace seguro (15 min)"
+                        variant="outline"
+                        onPress={async () => {
+                          const res = await crearEnlaceCheckoutSuscripcion(
+                            BILLING_WEB_URL,
+                            plan.codigo
+                          );
+                          if (!res.ok) {
+                            notifyMessage('Enlace seguro no disponible', res.error);
+                            return;
+                          }
+                          Linking.openURL(res.url).catch(() => {
+                            notifyMessage(
+                              'No se pudo abrir el navegador',
+                              `Abre este enlace seguro en tu navegador (válido 15 min):\n${res.url}`
+                            );
+                          });
+                        }}
+                        style={styles.planSecondaryBtn}
+                      />
+                    ) : null}
+                  </View>
                 ) : null}
               </View>
             );
@@ -425,9 +453,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  planBtn: {
+  planActions: {
     marginTop: 10,
+    gap: 8,
+  },
+  planBtn: {
     minHeight: 44,
+  },
+  planSecondaryBtn: {
+    minHeight: 42,
   },
   footnote: {
     color: Colors.textSecondary,

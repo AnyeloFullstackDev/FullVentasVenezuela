@@ -147,26 +147,46 @@ export function construirResumenPlanesCompartible(planes: PlanComercial[]): stri
 }
 
 /**
- * Genera un token temporal (15 min, SHA-256 en servidor) para abrir el checkout web
- * de suscripciones directo sin exigir al dueño volver a escribir su correo y contraseña.
+ * Genera un token temporal (15 min, SHA-256 en servidor) para abrir el portal privado
+ * `/planes?checkout=<token>`. Nunca devuelve un enlace sin firmar porque `/planes`
+ * bloquea accesos directos por URL sin token válido.
  */
 export async function crearEnlaceCheckoutSuscripcion(
   billingBaseUrl: string,
   planCodigo: string
-): Promise<string> {
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const cleanBase = billingBaseUrl.trim().replace(/\/+$/, '');
-  const fallbackUrl = `${cleanBase}/planes?plan=${encodeURIComponent(planCodigo)}`;
+  if (!cleanBase) {
+    return { ok: false, error: 'Portal web de pagos no configurado en la app.' };
+  }
   try {
     const { data, error } = await supabase.rpc('crear_token_checkout_suscripcion', {
       p_plan_codigo: planCodigo,
     });
+    if (error) {
+      return {
+        ok: false,
+        error: error.message || 'No se pudo generar tu enlace privado de pago.',
+      };
+    }
     const token =
-      !error && data && typeof (data as { checkout_token?: unknown }).checkout_token === 'string'
+      data && typeof (data as { checkout_token?: unknown }).checkout_token === 'string'
         ? (data as { checkout_token: string }).checkout_token
         : null;
-    if (!token) return fallbackUrl;
-    return `${cleanBase}/planes?checkout=${encodeURIComponent(token)}&plan=${encodeURIComponent(planCodigo)}`;
+    if (!token) {
+      return {
+        ok: false,
+        error: 'No se pudo emitir el token seguro de 15 minutos. Usa WhatsApp oficial.',
+      };
+    }
+    return {
+      ok: true,
+      url: `${cleanBase}/planes?checkout=${encodeURIComponent(token)}&plan=${encodeURIComponent(planCodigo)}`,
+    };
   } catch {
-    return fallbackUrl;
+    return {
+      ok: false,
+      error: 'Error de conexión generando tu enlace seguro. Intenta de nuevo o usa WhatsApp.',
+    };
   }
 }
