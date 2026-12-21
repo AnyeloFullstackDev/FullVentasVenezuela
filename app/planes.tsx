@@ -7,6 +7,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -167,11 +168,10 @@ export default function PlanesScreen() {
         </View>
 
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Catálogo y bondades de planes</Text>
+          <Text style={styles.sectionTitle}>Catálogo de planes</Text>
           {planes.length > 0 ? (
-            <Button
-              title="Compartir planes"
-              variant="outline"
+            <TouchableOpacity
+              activeOpacity={0.75}
               onPress={() => {
                 const resumen = construirResumenPlanesCompartible(planes);
                 Share.share({
@@ -179,8 +179,10 @@ export default function PlanesScreen() {
                   message: resumen,
                 }).catch(() => undefined);
               }}
-              style={styles.shareBtn}
-            />
+              style={styles.shareChip}
+            >
+              <Text style={styles.shareChipText}>Compartir planes</Text>
+            </TouchableOpacity>
           ) : null}
         </View>
 
@@ -389,18 +391,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    marginBottom: 10,
+    marginBottom: 12,
     marginTop: 4,
   },
   sectionTitle: {
     color: Colors.textPrimary,
     fontSize: 16,
     fontWeight: '700',
-    flex: 1,
+    flexShrink: 1,
   },
-  shareBtn: {
-    minHeight: 36,
+  shareChip: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
     paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.md,
+    flexShrink: 0,
+  },
+  shareChipText: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   loader: {
     marginVertical: 20,
