@@ -19,12 +19,12 @@ import {
 configurarManejadorNotificacionesPush();
 
 function InitialLayout() {
-  const { session, loading, membershipStatus, authError, refrescarEmpresa, signOut } = useAuth();
+  const { session, initializing, membershipStatus, authError, refrescarEmpresa, signOut } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
-    if (loading) return;
+    if (initializing) return;
 
     const firstSegment = segments[0];
     const inAuthGroup = firstSegment === '(auth)';
@@ -36,16 +36,16 @@ function InitialLayout() {
     } else if (session && membershipStatus === 'active' && (inAuthGroup || isRootIndex)) {
       router.replace('/(tabs)');
     }
-  }, [session, loading, membershipStatus, segments, router]);
+  }, [session, initializing, membershipStatus, segments, router]);
 
   useEffect(() => {
-    if (loading || !session || membershipStatus !== 'active') return;
+    if (initializing || !session || membershipStatus !== 'active') return;
     return suscribirAperturaNotificacionPedidos(() => {
       router.push('/pedidos-web');
     });
-  }, [loading, session, membershipStatus, router]);
+  }, [initializing, session, membershipStatus, router]);
 
-  if (loading || (session && membershipStatus === 'loading')) {
+  if (initializing || (session && membershipStatus === 'loading')) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.primary} />

@@ -58,7 +58,9 @@ export async function getProductos(empresaId: string): Promise<Producto[]> {
     .order('created_at', { ascending: false });
 
   if (error) {
-    throw error;
+    throw new Error(
+      formatearErrorSuscripcion(error, 'No se pudieron consultar los productos.')
+    );
   }
   return (data || []) as Producto[];
 }
@@ -496,7 +498,9 @@ export async function registrarMovimientoInventario(params: {
       });
       return { offline: true, success: true, clientMutationId };
     }
-    throw error;
+    throw new Error(
+      formatearErrorSuscripcion(error, 'No se pudo registrar el movimiento de inventario.')
+    );
   }
 
   return { offline: false, success: true, clientMutationId };

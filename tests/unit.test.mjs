@@ -203,6 +203,15 @@ test('suscripcionesService y tasasService: formateo de errores, bondades de plan
     formatearErrorSuscripcion(new Error('QUOTA_EXCEEDED: Límite de 500 productos'), 'fallback'),
     'Límite de 500 productos'
   );
+  // Supabase PostgrestError es un objeto plano, NO instanceof Error
+  assert.equal(
+    formatearErrorSuscripcion({ message: 'QUOTA_EXCEEDED: Límite de 1 depósito en tu plan', code: 'P0001' }, 'fallback'),
+    'Límite de 1 depósito en tu plan'
+  );
+  assert.match(
+    formatearErrorSuscripcion({ message: 'Stock insuficiente en el depósito origen.', code: 'P0001' }, 'fallback'),
+    /Cantidad no disponible en inventario/
+  );
 
   const planPro = {
     codigo: 'pro',

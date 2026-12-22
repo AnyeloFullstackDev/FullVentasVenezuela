@@ -26,6 +26,7 @@ type AuthContextType = {
   empresa: Empresa | null;
   rol: 'admin' | 'operador' | null;
   suscripcion: EstadoSuscripcion | null;
+  initializing: boolean;
   loading: boolean;
   membershipStatus: MembershipStatus;
   authError: string | null;
@@ -61,7 +62,9 @@ function traducirErrorAuth(error: { message?: string } | null, fallback: string)
     );
   }
   if (lower.includes('already registered') || lower.includes('user already exists')) {
-    return new Error('Este correo ya está registrado. Inicia sesión con tu contraseña o usa otro correo.');
+    return new Error(
+      'Este correo electrónico ya se encuentra registrado en nuestro sistema. Inicia sesión con tu contraseña o consulta con soporte técnico.'
+    );
   }
   if (lower.includes('invalid login credentials')) {
     return new Error('Correo o contraseña incorrectos.');
@@ -86,7 +89,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [rol, setRol] = useState<'admin' | 'operador' | null>(null);
   const [suscripcion, setSuscripcion] = useState<EstadoSuscripcion | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [membershipStatus, setMembershipStatus] = useState<MembershipStatus>('loading');
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -207,6 +211,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setAuthError('Error de red al validar la sesión y empresa.');
       } finally {
         if (reqId === requestIdRef.current) {
+          setInitializing(false);
           setLoading(false);
         }
       }
@@ -231,6 +236,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           limpiarEstadoTenant();
           setMembershipStatus('missing');
           setAuthError('No se pudo restaurar la sesión. Inicia sesión nuevamente.');
+          setInitializing(false);
           setLoading(false);
           return;
         }
@@ -242,6 +248,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         } else {
           limpiarEstadoTenant();
           setMembershipStatus('missing');
+          setInitializing(false);
           setLoading(false);
         }
       })
@@ -251,6 +258,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(null);
         limpiarEstadoTenant();
         setMembershipStatus('error');
+        setInitializing(false);
         setLoading(false);
       });
 
@@ -374,7 +382,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (memExist?.empresa_id) {
             await supabase.auth.signOut({ scope: 'local' });
             return {
-              error: new Error('Este correo ya tiene una empresa registrada. Inicia sesión.'),
+              error: new Error(
+                'Este correo electrónico ya se encuentra registrado con una empresa en nuestro sistema. Inicia sesión o consulta con soporte técnico.'
+              ),
             };
           }
           activeSession = signInData.session;
@@ -417,8 +427,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(null);
         limpiarEstadoTenant();
         setMembershipStatus('missing');
+        const rawRpcMsg = (rpcError?.message || '').trim();
+        const lowerRpc = rawRpcMsg.toLowerCase();
+        let friendlyMsg = rawRpcMsg || 'No se pudo completar el registro de la empresa.';
+        if (lowerRpc.includes('nombre de empresa') || lowerRpc.includes('slug')) {
+          friendlyMsg =
+            'El nombre de empresa no está disponible porque ya se encuentra registrado. Por favor elige otro nombre comercial.';
+        } else if (lowerRpc.includes('identificación fiscal') || lowerRpc.includes('rif')) {
+          friendlyMsg =
+            'Esta identificación fiscal (RIF / Cédula) ya se encuentra registrada en nuestro sistema. Verifica el dato o consulta con soporte técnico.';
+        }
         return {
-          error: new Error(rpcError?.message || 'No se pudo completar el registro de la empresa.'),
+          error: new Error(friendlyMsg),
         };
       }
 
@@ -637,6 +657,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         empresa,
         rol,
         suscripcion,
+        initializing,
         loading,
         membershipStatus,
         authError,

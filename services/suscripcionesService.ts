@@ -39,15 +39,34 @@ export async function getPlanesActivos(): Promise<PlanComercial[]> {
 }
 
 /**
- * Limpia prefijos técnicos (`SUBSCRIPTION_EXPIRED:`, `QUOTA_EXCEEDED:`) para mostrar
- * mensajes claros y comprensibles al usuario sin ocultar la causa real.
+ * Extrae y limpia el mensaje real de errores de Supabase (`PostgrestError` es un objeto plano,
+ * no `instanceof Error`), quitando prefijos técnicos (`SUBSCRIPTION_EXPIRED:`, `QUOTA_EXCEEDED:`).
  */
 export function formatearErrorSuscripcion(error: unknown, fallback: string): string {
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  if (!raw) return fallback;
-  return raw
+  let raw = '';
+  if (error instanceof Error) {
+    raw = error.message;
+  } else if (typeof error === 'string') {
+    raw = error;
+  } else if (
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof (error as { message?: unknown }).message === 'string'
+  ) {
+    raw = (error as { message: string }).message;
+  }
+  const clean = raw
+    .trim()
     .replace(/^SUBSCRIPTION_(EXPIRED|PAST_DUE|MISSING|INVALID):\s*/i, '')
     .replace(/^QUOTA_EXCEEDED:\s*/i, '');
+  if (!clean) return fallback;
+
+  const lower = clean.toLowerCase();
+  if (lower.includes('stock insuficiente') || lower.includes('existencias insuficientes')) {
+    return `Cantidad no disponible en inventario. ${clean}`;
+  }
+  return clean;
 }
 
 export const OFFICIAL_WHATSAPP_VENTAS_PHONE = (

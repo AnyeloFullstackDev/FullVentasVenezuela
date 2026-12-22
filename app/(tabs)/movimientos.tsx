@@ -346,8 +346,8 @@ export default function MovimientosScreen() {
       if (res.offline) {
         setActiveTab('cola');
         notifyMessage(
-          'Encolado offline',
-          'No hay conexión con el servidor. El movimiento se guardó en tu cola local (aún pendiente de validación y confirmación al reconectar).'
+          'Guardado sin conexión',
+          'Verifique su conexión a internet. El movimiento se guardó para actualizarlo automáticamente cuando la conexión se restablezca.'
         );
       } else {
         notifyMessage(
@@ -356,9 +356,13 @@ export default function MovimientosScreen() {
         );
       }
     } catch (e: unknown) {
-      setFormError(
-        e instanceof Error ? e.message : 'No se pudo registrar el movimiento.'
-      );
+      const msg =
+        e instanceof Error
+          ? e.message
+          : e && typeof e === 'object' && 'message' in e && typeof (e as { message?: unknown }).message === 'string'
+            ? (e as { message: string }).message
+            : 'No se pudo registrar el movimiento.';
+      setFormError(msg);
     } finally {
       setSaving(false);
     }
