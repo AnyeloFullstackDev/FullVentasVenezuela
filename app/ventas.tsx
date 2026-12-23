@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -60,6 +62,17 @@ type RangoReporte = 'hoy' | '7d' | '30d';
 
 const POS_PAGE_SIZE = 30;
 const VENTAS_PAGE_SIZE = 30;
+
+function formatCantidad(value: number): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '0';
+  const rounded = Math.round(n * 10000) / 10000;
+  const isInt = Math.abs(rounded - Math.round(rounded)) < 1e-9;
+  const fixed = isInt ? String(Math.round(rounded)) : rounded.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+  const [intPart, decPart] = fixed.split('.');
+  const withThousands = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return decPart ? `${withThousands},${decPart}` : withThousands;
+}
 
 type CartItem = {
   key: string;
@@ -367,6 +380,29 @@ export default function VentasScreen() {
     }
     return map;
   }, [stocks]);
+
+  const stockTotalPorProducto = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of stocks) {
+      map[s.producto_id] = (map[s.producto_id] ?? 0) + s.cantidad;
+    }
+    return map;
+  }, [stocks]);
+
+  const handleSeleccionarProducto = (prodId: string) => {
+    setSelectedProdId(prodId);
+    setSelectedPresId(null);
+    // Si el depósito actual no tiene stock de este producto, autoseleccionar uno que sí tenga
+    const dispActual = stockPorClave[`${depositoId}:${prodId}`] ?? 0;
+    if (dispActual <= 0) {
+      const depositoConStock = depositos.find(
+        (d) => (stockPorClave[`${d.id}:${prodId}`] ?? 0) > 0
+      );
+      if (depositoConStock) {
+        setDepositoId(depositoConStock.id);
+      }
+    }
+  };
 
   const productosFiltrados = productos;
 
@@ -738,7 +774,11 @@ export default function VentasScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
+    >
       {/* Selector superior */}
       <View style={styles.topBar}>
         <View style={styles.segmentContainer}>
@@ -836,30 +876,6 @@ export default function VentasScreen() {
                         </TouchableOpacity>
                       </View>
 
-                      <Text style={styles.fieldLabel}>Depósito de despacho *</Text>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        style={styles.chipsRow}
-                      >
-                        {depositos.map((d) => (
-                          <TouchableOpacity
-                            key={d.id}
-                            style={[styles.chip, depositoId === d.id && styles.chipActive]}
-                            onPress={() => setDepositoId(d.id)}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                depositoId === d.id && styles.chipTextActive,
-                              ]}
-                            >
-                              {d.nombre}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-
                       <Input
                         placeholder="Buscar producto por nombre, SKU o código de barras..."
                         value={busquedaProd}
@@ -885,15 +901,12 @@ export default function VentasScreen() {
                           </Text>
                         ) : (
                           productosFiltrados.map((p) => {
-                            const disp = stockPorClave[`${depositoId}:${p.id}`] ?? 0;
+                            const dispTotal = stockTotalPorProducto[p.id] ?? 0;
                             return (
                               <TouchableOpacity
                                 key={p.id}
                                 style={[styles.chip, selectedProdId === p.id && styles.chipActive]}
-                                onPress={() => {
-                                  setSelectedProdId(p.id);
-                                  setSelectedPresId(null);
-                                }}
+                                onPress={() => handleSeleccionarProducto(p.id)}
                               >
                                 <Text
                                   style={[
@@ -901,7 +914,7 @@ export default function VentasScreen() {
                                     selectedProdId === p.id && styles.chipTextActive,
                                   ]}
                                 >
-                                  {p.nombre} ({p.precio_base.toFixed(2)} {moneda} · Disp: {disp})
+                                  {p.nombre} ({p.precio_base.toFixed(2)} {moneda} · Total: {formatCantidad(dispTotal)})
                                 </Text>
                               </TouchableOpacity>
                             );
@@ -918,6 +931,38 @@ export default function VentasScreen() {
                             </Text>
                           </TouchableOpacity>
                         )}
+                      </ScrollView>
+
+                      <Text style={styles.fieldLabel}>
+                        Depósito de despacho *{productoActual ? ` (${productoActual.nombre})` : ''}
+                      </Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={styles.chipsRow}
+                      >
+                        {depositos.map((d) => {
+                          const dispDep = selectedProdId
+                            ? stockPorClave[`${d.id}:${selectedProdId}`] ?? 0
+                            : null;
+                          return (
+                            <TouchableOpacity
+                              key={d.id}
+                              style={[styles.chip, depositoId === d.id && styles.chipActive]}
+                              onPress={() => setDepositoId(d.id)}
+                            >
+                              <Text
+                                style={[
+                                  styles.chipText,
+                                  depositoId === d.id && styles.chipTextActive,
+                                ]}
+                              >
+                                {d.nombre}
+                                {dispDep !== null ? ` (Disp: ${formatCantidad(dispDep)})` : ''}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
                       </ScrollView>
 
                       {presentacionesProductoActual.length > 0 && (
@@ -1467,7 +1512,7 @@ export default function VentasScreen() {
         onClose={() => setScannerVisible(false)}
         onScanned={handleScanVentaBarcode}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -175,7 +175,7 @@ export default function PlanesScreen() {
               onPress={() => {
                 const resumen = construirResumenPlanesCompartible(planes);
                 Share.share({
-                  title: 'Planes Full Ventas Venezuela',
+                  title: 'Planes FullVentas',
                   message: resumen,
                 }).catch(() => undefined);
               }}

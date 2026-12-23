@@ -56,16 +56,21 @@ function InitialLayout() {
   // Bloqueo seguro: nunca mostrar pantallas protegidas si el usuario autenticado
   // no posee membresía activa validada en servidor
   if (session && membershipStatus !== 'active') {
+    const isOfflineError = authError === 'No hay conexión a internet.';
     return (
       <View style={styles.blockedContainer}>
         <View style={styles.blockedCard}>
-          <Text style={styles.blockedTitle}>Acceso restringido</Text>
-          <Text style={styles.blockedMessage}>
-            {authError ||
-              'No se pudo validar tu membresía activa de empresa. Contacta al administrador o vuelve a intentarlo.'}
+          <Text style={styles.blockedTitle}>
+            {isOfflineError ? 'No hay conexión a internet.' : 'Acceso restringido'}
           </Text>
+          {!isOfflineError && (
+            <Text style={styles.blockedMessage}>
+              {authError ||
+                'No se pudo validar tu membresía activa de empresa. Contacta al administrador o vuelve a intentarlo.'}
+            </Text>
+          )}
           <Button
-            title="Reintentar validación"
+            title={isOfflineError ? 'Reintentar' : 'Reintentar validación'}
             onPress={() => {
               refrescarEmpresa();
             }}

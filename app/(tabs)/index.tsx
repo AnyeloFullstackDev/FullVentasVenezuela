@@ -151,7 +151,7 @@ export default function Index() {
 
         <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
         <Text style={styles.welcomeText}>Panel de Control</Text>
-        <Text style={styles.companyTitle}>{nombreEmpresa || 'FullVentasVenezuela'}</Text>
+        <Text style={styles.companyTitle}>{nombreEmpresa || 'FullVentas'}</Text>
         <View style={styles.badgesRow}>
           <View style={styles.planBadge}>
             <Text style={styles.planText}>Moneda: {empresa?.moneda_principal || 'USD'}</Text>

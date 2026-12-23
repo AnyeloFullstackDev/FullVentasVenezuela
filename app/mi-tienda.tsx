@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
@@ -228,7 +230,15 @@ export default function MiTiendaScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
       {/* Tarjeta de Código QR — disponible para Dueño y Cajero/Operador */}
       <View style={styles.card}>
         <View style={styles.headerRow}>
@@ -693,11 +703,16 @@ export default function MiTiendaScreen() {
           • Cada empresa queda aislada en su propia ruta pública (`/tienda/{slug || 'empresa'}`).
         </Text>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
   container: {
     flexGrow: 1,
     backgroundColor: Colors.background,

@@ -100,7 +100,7 @@ export default function ProfileScreen() {
         />
 
         <Button
-          title="Acerca de FullVentasVenezuela"
+          title="Acerca de FullVentas"
           variant="outline"
           onPress={() => router.push('/about')}
           style={styles.logoutBtn}

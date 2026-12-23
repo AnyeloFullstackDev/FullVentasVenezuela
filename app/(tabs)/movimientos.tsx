@@ -51,7 +51,7 @@ const TIPO_LABEL: Record<TipoMovimiento, string> = {
   AJUSTE_NEGATIVO: 'Ajuste -',
 };
 
-const TIPOS_OPERADOR: TipoMovimiento[] = ['ENTRADA', 'SALIDA', 'TRANSFERENCIA'];
+const TIPOS_OPERADOR: TipoMovimiento[] = ['ENTRADA', 'TRANSFERENCIA'];
 const TIPOS_ADMIN: TipoMovimiento[] = [
   'ENTRADA',
   'SALIDA',

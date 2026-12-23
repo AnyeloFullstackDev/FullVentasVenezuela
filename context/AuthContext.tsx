@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Session, User } from '@supabase/supabase-js';
@@ -50,6 +51,18 @@ function isAuthSessionError(error: { code?: string; status?: number; message?: s
   if (error.code === 'PGRST301' || error.code === 'PGRST303') return true;
   const msg = (error.message || '').toLowerCase();
   return msg.includes('jwt') || msg.includes('invalid refresh token') || msg.includes('session_not_found');
+}
+
+function isNetworkOrOfflineError(error: { message?: string } | null): boolean {
+  const msg = (error?.message || '').toLowerCase();
+  return (
+    msg.includes('network') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('timeout') ||
+    msg.includes('abort') ||
+    msg.includes('internet') ||
+    msg.includes('offline')
+  );
 }
 
 function traducirErrorAuth(error: { message?: string } | null, fallback: string): Error {
@@ -129,6 +142,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setAuthError(null);
 
       try {
+        const netState = await NetInfo.fetch().catch(() => null);
+        if (netState && (!netState.isConnected || netState.isInternetReachable === false)) {
+          limpiarEstadoTenant();
+          setMembershipStatus('error');
+          setAuthError('No hay conexión a internet.');
+          return;
+        }
+
         const { data: usuarioEmpresa, error: errRelacion } = await supabase
           .from('usuarios_empresa')
           .select('empresa_id, rol, activo')
@@ -151,7 +172,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
           limpiarEstadoTenant();
           setMembershipStatus('error');
-          setAuthError('No se pudo verificar tu membresía de empresa. Verifica tu conexión e intenta nuevamente.');
+          setAuthError(
+            isNetworkOrOfflineError(errRelacion)
+              ? 'No hay conexión a internet.'
+              : 'No se pudo verificar tu membresía de empresa. Verifica tu conexión e intenta nuevamente.'
+          );
           return;
         }
 
@@ -184,7 +209,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
           limpiarEstadoTenant();
           setMembershipStatus('error');
-          setAuthError('No se pudieron cargar los datos de tu empresa.');
+          setAuthError(
+            isNetworkOrOfflineError(errEmpresa)
+              ? 'No hay conexión a internet.'
+              : 'No se pudieron cargar los datos de tu empresa.'
+          );
           return;
         }
 
@@ -208,7 +237,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (reqId !== requestIdRef.current) return;
         limpiarEstadoTenant();
         setMembershipStatus('error');
-        setAuthError('Error de red al validar la sesión y empresa.');
+        setAuthError('No hay conexión a internet.');
       } finally {
         if (reqId === requestIdRef.current) {
           setInitializing(false);

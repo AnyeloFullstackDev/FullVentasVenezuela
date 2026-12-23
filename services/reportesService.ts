@@ -92,7 +92,7 @@ export function construirReciboVentaTexto(params: {
   const { empresa, venta } = params;
   const lineas: string[] = [];
 
-  lineas.push(`*${(empresa?.nombre || 'FullVentas Venezuela').trim()}*`);
+  lineas.push(`*${(empresa?.nombre || 'FullVentas').trim()}*`);
   if (empresa?.identificacion_fiscal?.trim()) {
     lineas.push(`RIF: ${empresa.identificacion_fiscal.trim()}`);
   }

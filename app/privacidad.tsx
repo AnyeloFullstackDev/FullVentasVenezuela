@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
@@ -45,7 +45,15 @@ export default function PrivacidadScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
       <View style={styles.card}>
         <View style={styles.headerRow}>
           <View style={styles.iconCircle}>
@@ -53,7 +61,7 @@ export default function PrivacidadScreen() {
           </View>
           <View style={styles.headerText}>
             <Text style={styles.title}>Política de Privacidad</Text>
-            <Text style={styles.subtitle}>FullVentasVenezuela · Vigente 2026</Text>
+            <Text style={styles.subtitle}>FullVentas · Vigente 2026</Text>
           </View>
         </View>
 
@@ -122,16 +130,21 @@ export default function PrivacidadScreen() {
           />
         </View>
       ) : null}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
   container: {
     flexGrow: 1,
     backgroundColor: Colors.background,
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 60,
     alignItems: 'center',
   },
   card: {

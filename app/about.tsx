@@ -79,13 +79,13 @@ export default function AboutScreen() {
       <View style={styles.container}>
         <View style={styles.heroCard}>
           <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.title}>Full Ventas Venezuela</Text>
+          <Text style={styles.title}>FullVentas</Text>
           <View style={styles.versionBadge}>
             <Text style={styles.versionText}>Versión 1.0.0</Text>
           </View>
           <Text style={styles.subtitle}>
             Plataforma móvil y web para gestionar inventario multi-depósito, ventas, tasas de
-            cambio y operación diaria de empresas venezolanas.
+            cambio y operación diaria de tu negocio.
           </Text>
         </View>
 

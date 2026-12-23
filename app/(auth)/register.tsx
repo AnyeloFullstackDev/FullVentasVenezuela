@@ -187,7 +187,7 @@ export default function RegisterOwnerScreen() {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.brandTitle}>Full Ventas Venezuela</Text>
+          <Text style={styles.brandTitle}>FullVentas</Text>
           <Text style={styles.title}>
             {modoRegistro === 'owner' ? 'Registrar Empresa & Owner' : 'Unirme a un Equipo'}
           </Text>

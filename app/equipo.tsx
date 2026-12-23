@@ -1,6 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -222,16 +224,22 @@ export default function EquipoScreen() {
   }
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => cargarEquipo(true)}
-          tintColor={Colors.primary}
-        />
-      }
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
     >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => cargarEquipo(true)}
+            tintColor={Colors.primary}
+          />
+        }
+      >
       {/* Resumen de cupo de usuarios del plan */}
       <View style={styles.card}>
         <View style={styles.headerRow}>
@@ -250,7 +258,7 @@ export default function EquipoScreen() {
         <View style={styles.permissionsBox}>
           <Text style={styles.permissionsTitle}>¿Qué puede hacer un Cajero / Encargado?</Text>
           <Text style={styles.permissionItem}>
-            • Registrar entradas, salidas, transferencias y ventas en caja.
+            • Registrar entradas, transferencias y ventas en caja.
           </Text>
           <Text style={styles.permissionItem}>
             • Trabajar sin internet y sincronizar su propia cola offline.
@@ -259,8 +267,9 @@ export default function EquipoScreen() {
             • Consultar catálogo, stock y usar el bot de Telegram con su rol.
           </Text>
           <Text style={styles.permissionDenied}>
-            • Restringido: no puede crear/editar productos, cambiar precios ni tasas, hacer
-            ajustes de inventario, anular ventas, ver costos/márgenes ni gestionar usuarios.
+            • Restringido: no puede crear/editar productos, cambiar precios ni tasas, registrar
+            salidas manuales ni ajustes de inventario, anular ventas, ver costos/márgenes ni
+            gestionar usuarios.
           </Text>
         </View>
 
@@ -305,7 +314,7 @@ export default function EquipoScreen() {
             >
               Cajero / Encargado
             </Text>
-            <Text style={styles.roleOptionSub}>Entradas, salidas, ventas y sync offline</Text>
+            <Text style={styles.roleOptionSub}>Entradas, transferencias, ventas y sync offline</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -471,11 +480,16 @@ export default function EquipoScreen() {
           </View>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
   container: {
     flexGrow: 1,
     backgroundColor: Colors.background,

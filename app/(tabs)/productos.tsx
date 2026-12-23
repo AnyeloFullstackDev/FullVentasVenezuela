@@ -454,12 +454,15 @@ export default function ProductosScreen() {
         }
       }
 
+      // En cámara Android desactivamos allowsEditing para evitar abrir una 2.ª Activity de recorte
+      // que provoca cierres por memoria (OOM / Activity kill) al pulsar el check de confirmación.
       const pickerOptions: ImagePicker.ImagePickerOptions = {
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsEditing: origen !== 'camara',
         aspect: [1, 1],
-        quality: 0.82,
+        quality: origen === 'camara' ? 0.55 : 0.78,
         base64: true,
+        exif: false,
       };
 
       const result =

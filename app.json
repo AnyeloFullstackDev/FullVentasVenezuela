@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Full Ventas Venezuela",
+    "name": "FullVentas",
     "slug": "fullventasvenezuela",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -59,14 +59,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "FullVentasVenezuela accede a tu galería para cargar fotografías de tus productos.",
-          "cameraPermission": "FullVentasVenezuela accede a la cámara para tomar fotografías de tus productos."
+          "photosPermission": "FullVentas accede a tu galería para cargar fotografías de tus productos.",
+          "cameraPermission": "FullVentas accede a la cámara para tomar fotografías de tus productos."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Full Ventas Venezuela accede a tu cámara para escanear códigos de barras en productos y ventas.",
+          "cameraPermission": "FullVentas accede a tu cámara para escanear códigos de barras en productos y ventas.",
           "recordAudioAndroid": false
         }
       ],

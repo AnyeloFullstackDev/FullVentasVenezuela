@@ -238,7 +238,7 @@ export default function BotScreen() {
         <Text style={styles.sectionTitle}>Vincular cuenta de Telegram</Text>
         <Text style={styles.sectionDesc}>
           Genera un código temporal de un solo uso válido por 10 minutos y envíalo al bot de
-          FullVentasVenezuela en Telegram para asociarlo a tu usuario y empresa.
+          FullVentas en Telegram para asociarlo a tu usuario y empresa.
         </Text>
 
         {codigoActivo && (
@@ -272,7 +272,7 @@ export default function BotScreen() {
           <Text style={styles.stepsTitle}>Pasos para conectar:</Text>
           <Text style={styles.stepItem}>1. Genera un código con el botón superior.</Text>
           <Text style={styles.stepItem}>
-            2. Abre el chat del bot de FullVentasVenezuela en Telegram.
+            2. Abre el chat del bot de FullVentas en Telegram.
           </Text>
           <Text style={styles.stepItem}>
             3. Envía el comando: /vincular FV-XXXXXX (usando tu código).

@@ -92,12 +92,11 @@ export default function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
-          {/* Marca superior centrada: logo arriba, FULL VENTAS abajo y VENEZUELA debajo */}
+          {/* Marca superior centrada: logo arriba y FULLVENTAS debajo */}
           <View style={styles.brandRow}>
             <Image source={LogoImage} style={styles.logo} resizeMode="contain" />
             <View style={styles.brandTextGroup}>
-              <Text style={styles.brandPrimary}>FULL VENTAS</Text>
-              <Text style={styles.brandAccent}>VENEZUELA</Text>
+              <Text style={styles.brandPrimary}>FULLVENTAS</Text>
             </View>
           </View>
 

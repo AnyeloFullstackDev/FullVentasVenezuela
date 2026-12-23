@@ -131,7 +131,7 @@ export function crearEnlaceWhatsAppSuscripcion(params: {
       : `$${params.plan.precio_mensual.toFixed(0)} ${params.plan.moneda}/mes`;
 
   const lines = [
-    'Hola Full Ventas Venezuela, quiero información para activar o renovar mi plan.',
+    'Hola FullVentas, quiero información para activar o renovar mi plan.',
   ];
   if (params.empresaNombre) {
     lines.push(
@@ -149,7 +149,7 @@ export function crearEnlaceWhatsAppSuscripcion(params: {
  * Construye un resumen limpio y compartible/descargable con todos los planes y bondades.
  */
 export function construirResumenPlanesCompartible(planes: PlanComercial[]): string {
-  const lines = ['PLANES OFICIALES — FULL VENTAS VENEZUELA', ''];
+  const lines = ['PLANES OFICIALES — FULLVENTAS', ''];
   for (const plan of planes) {
     const precio =
       plan.precio_mensual === 0
