@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { isNetworkError, OFFLINE_ERROR_MESSAGE } from './networkErrors';
 import { EstadoSuscripcion, PlanComercial } from '@/types/database.types';
 
 /**
@@ -43,6 +44,9 @@ export async function getPlanesActivos(): Promise<PlanComercial[]> {
  * no `instanceof Error`), quitando prefijos técnicos (`SUBSCRIPTION_EXPIRED:`, `QUOTA_EXCEEDED:`).
  */
 export function formatearErrorSuscripcion(error: unknown, fallback: string): string {
+  if (isNetworkError(error)) {
+    return OFFLINE_ERROR_MESSAGE;
+  }
   let raw = '';
   if (error instanceof Error) {
     raw = error.message;

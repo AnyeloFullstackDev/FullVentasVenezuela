@@ -4,25 +4,25 @@ export type AppAlertTone = 'primary' | 'success' | 'accent' | 'danger';
 
 export type AppAlertRequest =
   | {
-      id: number;
-      mode: 'confirm';
-      title: string;
-      message: string;
-      confirmText: string;
-      cancelText: string;
-      destructive: boolean;
-      tone: AppAlertTone;
-      onConfirm: () => void | Promise<void>;
-    }
+    id: number;
+    mode: 'confirm';
+    title: string;
+    message: string;
+    confirmText: string;
+    cancelText: string;
+    destructive: boolean;
+    tone: AppAlertTone;
+    onConfirm: () => void | Promise<void>;
+  }
   | {
-      id: number;
-      mode: 'notify';
-      title: string;
-      message: string;
-      confirmText: string;
-      tone: AppAlertTone;
-      onClose?: () => void;
-    };
+    id: number;
+    mode: 'notify';
+    title: string;
+    message: string;
+    confirmText: string;
+    tone: AppAlertTone;
+    onClose?: () => void;
+  };
 
 type AlertListener = (req: AppAlertRequest) => void;
 
@@ -79,7 +79,7 @@ function dispatchAlert(req: AppAlertRequest): boolean {
 }
 
 /**
- * Confirmación personalizada con la identidad visual de FullVentasVenezuela
+ * Confirmación personalizada con la identidad visual de FullVentas
  * (compatible con Android, iOS y Web).
  */
 export function confirmAction(params: {
@@ -138,7 +138,7 @@ export function confirmAction(params: {
 }
 
 /**
- * Alerta informativa personalizada con los colores y tipografía de FullVentasVenezuela.
+ * Alerta informativa personalizada con los colores y tipografía de FullVentas.
  */
 export function notifyMessage(
   title: string,

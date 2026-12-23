@@ -31,6 +31,7 @@ import {
   ReciboVentaInput,
   ventaAReciboInput,
 } from '@/services/reportesService';
+import { formatAppError } from '@/services/networkErrors';
 import { convertirMonto, getTasaVigente } from '@/services/tasasService';
 import {
   anularVenta,
@@ -317,9 +318,7 @@ export default function VentasScreen() {
           setTasaInput((prev) => (prev === '1' || prev === '' ? String(tasa.tasa) : prev));
         }
       } catch (e: unknown) {
-        setLoadError(
-          e instanceof Error ? e.message : 'No se pudieron cargar los datos de ventas.'
-        );
+        setLoadError(formatAppError(e, 'No se pudieron cargar los datos de ventas.'));
       } finally {
         setLoading(false);
         setRefreshing(false);

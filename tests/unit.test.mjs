@@ -18,6 +18,7 @@ import {
 } from '@/services/suscripcionesService';
 import { convertirMonto } from '@/services/tasasService';
 import { resolveMediaUrl } from '@/services/mediaService';
+import { formatAppError, isNetworkError, OFFLINE_ERROR_MESSAGE } from '@/services/networkErrors';
 
 const harness = globalThis.__APK_TEST_HARNESS__;
 
@@ -271,4 +272,14 @@ test('mediaService: resolveMediaUrl respeta URLs absolutas R2 y agrega ?w= en mÃ
     (resolveMediaUrl('/media/productos/a.webp', { width: 200 }) || '').includes('?w=200'),
     false
   );
+});
+
+test('networkErrors: oculta UnknownHostException/hostnames de Android y devuelve mensaje limpio offline', () => {
+  const androidErr = new TypeError(
+    'fetch failed: java.net.UnknownHostException: Unable to resolve host "swepj.supabase.co": No address associated with hostname'
+  );
+  assert.equal(isNetworkError(androidErr), true);
+  assert.equal(formatAppError(androidErr, 'fallback'), OFFLINE_ERROR_MESSAGE);
+  assert.equal(formatearErrorSuscripcion(androidErr, 'fallback'), OFFLINE_ERROR_MESSAGE);
+  assert.equal(formatAppError(androidErr, 'fallback').includes('supabase.co'), false);
 });

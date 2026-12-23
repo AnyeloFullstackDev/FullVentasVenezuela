@@ -1,4 +1,5 @@
 import BarcodeScannerModal from '@/components/ui/BarcodeScannerModal';
+import ProductCameraModal from '@/components/ui/ProductCameraModal';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { confirmAction, notifyMessage } from '@/components/ui/confirmAction';
@@ -19,6 +20,7 @@ import {
   getCategorias,
 } from '@/services/categoriasService';
 import { resolveMediaUrl, subirFotoProducto } from '@/services/mediaService';
+import { formatAppError } from '@/services/networkErrors';
 import {
   actualizarPresentacion,
   cambiarEstadoPresentacion,
@@ -111,6 +113,7 @@ export default function ProductosScreen() {
 
   // Modal de Producto
   const [prodModalVisible, setProdModalVisible] = useState(false);
+  const [photoCameraVisible, setPhotoCameraVisible] = useState(false);
   const [editingProd, setEditingProd] = useState<ProductoConDetalles | null>(null);
   const [prodNombre, setProdNombre] = useState('');
   const [prodSku, setProdSku] = useState('');
@@ -194,9 +197,7 @@ export default function ProductosScreen() {
         }
       } catch (e: unknown) {
         if (seq !== requestSeqRef.current) return;
-        setLoadError(
-          e instanceof Error ? e.message : 'No se pudo cargar el catálogo de productos.'
-        );
+        setLoadError(formatAppError(e, 'No se pudo cargar el catálogo de productos.'));
       } finally {
         if (seq === requestSeqRef.current) {
           setLoadingMore(false);
@@ -235,9 +236,7 @@ export default function ProductosScreen() {
         });
         hasLoadedOnceRef.current = true;
       } catch (e: unknown) {
-        setLoadError(
-          e instanceof Error ? e.message : 'No se pudo cargar el catálogo de productos.'
-        );
+        setLoadError(formatAppError(e, 'No se pudo cargar el catálogo de productos.'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -433,48 +432,36 @@ export default function ProductosScreen() {
       return;
     }
 
+    // En móvil usamos cámara integrada (Expo CameraView) para no abandonar la Activity de Android
+    // y evitar cierres por memoria (LMK/OOM) al confirmar la foto.
+    if (origen === 'camara') {
+      setPhotoCameraVisible(true);
+      return;
+    }
+
     try {
-      if (origen === 'camara') {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          notifyMessage(
-            'Permiso de cámara',
-            'Necesitas permitir el acceso a la cámara para tomar la foto del producto.'
-          );
-          return;
-        }
-      } else {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) {
-          notifyMessage(
-            'Permiso de galería',
-            'Necesitas permitir el acceso a tus fotos para seleccionar una imagen del producto.'
-          );
-          return;
-        }
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        notifyMessage(
+          'Permiso de galería',
+          'Necesitas permitir el acceso a tus fotos para seleccionar una imagen del producto.'
+        );
+        return;
       }
 
-      // En cámara Android desactivamos allowsEditing para evitar abrir una 2.ª Activity de recorte
-      // que provoca cierres por memoria (OOM / Activity kill) al pulsar el check de confirmación.
-      const pickerOptions: ImagePicker.ImagePickerOptions = {
+      const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: origen !== 'camara',
-        aspect: [1, 1],
-        quality: origen === 'camara' ? 0.55 : 0.78,
+        allowsEditing: false,
+        quality: 0.72,
         base64: true,
         exif: false,
-      };
-
-      const result =
-        origen === 'camara'
-          ? await ImagePicker.launchCameraAsync(pickerOptions)
-          : await ImagePicker.launchImageLibraryAsync(pickerOptions);
+      });
 
       if (result.canceled || !result.assets?.[0]) return;
 
       const asset = result.assets[0];
       if (!asset.base64) {
-        setProdFormError('No se pudo procesar la imagen capturada.');
+        setProdFormError('No se pudo procesar la imagen seleccionada.');
         return;
       }
 
@@ -488,9 +475,7 @@ export default function ProductosScreen() {
       const dataUrl = `data:${mime};base64,${asset.base64}`;
       await procesarImagenSeleccionada(dataUrl, asset.uri);
     } catch (err: unknown) {
-      setProdFormError(
-        err instanceof Error ? err.message : 'No se pudo abrir la cámara o galería.'
-      );
+      setProdFormError(formatAppError(err, 'No se pudo abrir la galería.'));
     }
   };
 
@@ -1198,7 +1183,7 @@ export default function ProductosScreen() {
 
       {/* Modal Crear / Editar Producto */}
       <Modal
-        visible={prodModalVisible}
+        visible={prodModalVisible && !photoCameraVisible}
         animationType="slide"
         transparent
         onRequestClose={() => setProdModalVisible(false)}
@@ -1700,6 +1685,15 @@ export default function ProductosScreen() {
           } else {
             setProdCodigoBarras(code.toUpperCase());
           }
+        }}
+      />
+
+      <ProductCameraModal
+        visible={photoCameraVisible}
+        onClose={() => setPhotoCameraVisible(false)}
+        onCaptured={(photo) => {
+          const dataUrl = `data:${photo.mimeType};base64,${photo.base64}`;
+          void procesarImagenSeleccionada(dataUrl, photo.uri);
         }}
       />
     </View>

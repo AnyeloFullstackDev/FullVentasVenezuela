@@ -23,6 +23,7 @@ import {
   getDepositos,
   getUbicaciones,
 } from '@/services/depositosService';
+import { formatAppError } from '@/services/networkErrors';
 import { DepositoConUbicacion, UbicacionDeposito } from '@/types/database.types';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -81,9 +82,7 @@ export default function DepositosScreen() {
         setDepositos(listaDeps);
         setUbicaciones(listaUbics);
       } catch (e: unknown) {
-        setLoadError(
-          e instanceof Error ? e.message : 'No se pudieron cargar depósitos y sedes.'
-        );
+        setLoadError(formatAppError(e, 'No se pudieron cargar depósitos y sedes.'));
       } finally {
         setLoading(false);
         setRefreshing(false);

@@ -5,6 +5,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
+import { isNetworkError, OFFLINE_ERROR_MESSAGE } from '@/services/networkErrors';
 import { limpiarColaUsuario, purgarColaHeredada } from '@/services/offlineQueue';
 import { desactivarPushDispositivoActual } from '@/services/pushNotificationsService';
 import { getEstadoSuscripcion } from '@/services/suscripcionesService';
@@ -54,18 +55,13 @@ function isAuthSessionError(error: { code?: string; status?: number; message?: s
 }
 
 function isNetworkOrOfflineError(error: { message?: string } | null): boolean {
-  const msg = (error?.message || '').toLowerCase();
-  return (
-    msg.includes('network') ||
-    msg.includes('failed to fetch') ||
-    msg.includes('timeout') ||
-    msg.includes('abort') ||
-    msg.includes('internet') ||
-    msg.includes('offline')
-  );
+  return isNetworkError(error);
 }
 
 function traducirErrorAuth(error: { message?: string } | null, fallback: string): Error {
+  if (isNetworkError(error)) {
+    return new Error(OFFLINE_ERROR_MESSAGE);
+  }
   const raw = (error?.message || '').trim();
   const lower = raw.toLowerCase();
   if (!raw) return new Error(fallback);
@@ -260,6 +256,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (!mounted) return;
 
         if (error) {
+          if (isNetworkOrOfflineError(error)) {
+            limpiarEstadoTenant();
+            setMembershipStatus('error');
+            setAuthError(OFFLINE_ERROR_MESSAGE);
+            setInitializing(false);
+            setLoading(false);
+            return;
+          }
           setSession(null);
           setUser(null);
           limpiarEstadoTenant();

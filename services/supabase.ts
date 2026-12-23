@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
+import { isNetworkError, OFFLINE_ERROR_MESSAGE } from './networkErrors';
 import { SecureSessionStorage } from './secureStorage';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
@@ -49,7 +50,21 @@ function assertSafeClientConfig(url: string | undefined, anonKey: string | undef
 
 const config = assertSafeClientConfig(supabaseUrl, supabaseAnonKey);
 
+const safeFetch: typeof fetch = async (input, init) => {
+  try {
+    return await fetch(input, init);
+  } catch (err: unknown) {
+    if (isNetworkError(err)) {
+      throw new Error(OFFLINE_ERROR_MESSAGE);
+    }
+    throw err;
+  }
+};
+
 export const supabase = createClient(config.url, config.anonKey, {
+  global: {
+    fetch: safeFetch,
+  },
   auth: {
     storage: SecureSessionStorage,
     autoRefreshToken: true,

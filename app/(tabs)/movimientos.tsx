@@ -18,6 +18,7 @@ import { getProductos, registrarMovimientoInventario } from '@/services/articulo
 import { getDepositos } from '@/services/depositosService';
 import { getMovimientos, getStockPorDeposito } from '@/services/movimientosService';
 import { getPresentacionesEmpresa } from '@/services/presentacionesService';
+import { formatAppError } from '@/services/networkErrors';
 import { getTasaVigente } from '@/services/tasasService';
 import {
   descartarConflictoOffline,
@@ -158,9 +159,7 @@ export default function MovimientosScreen() {
         setPresentacionesActivas(listaPres);
         setTasaVigente(tasa);
       } catch (e: unknown) {
-        setLoadError(
-          e instanceof Error ? e.message : 'No se pudo cargar el historial del servidor.'
-        );
+        setLoadError(formatAppError(e, 'No se pudo cargar el historial del servidor.'));
       } finally {
         setLoading(false);
         setRefreshing(false);

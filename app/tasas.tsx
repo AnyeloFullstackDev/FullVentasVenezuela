@@ -15,6 +15,7 @@ import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '@/context/AuthContext';
 import { getMonedasActivas, MONEDAS_FALLBACK } from '@/services/monedasService';
+import { formatAppError } from '@/services/networkErrors';
 import {
   convertirMonto,
   getTasasEmpresa,
@@ -82,9 +83,7 @@ export default function TasasScreen() {
         setTasas(historial);
         setTasaPrincipal(vigente);
       } catch (e: unknown) {
-        setLoadError(
-          e instanceof Error ? e.message : 'No se pudieron cargar las tasas de cambio.'
-        );
+        setLoadError(formatAppError(e, 'No se pudieron cargar las tasas de cambio.'));
       } finally {
         setLoading(false);
         setRefreshing(false);

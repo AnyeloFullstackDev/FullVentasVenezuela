@@ -1,5 +1,5 @@
 /**
- * Sistema centralizado de tokens de diseño — FullVentasVenezuela
+ * Sistema centralizado de tokens de diseño — FullVentas
  *
  * Identidad visual natural, sobria y profesional:
  * - primary:        #24443F (acciones principales y navegación)

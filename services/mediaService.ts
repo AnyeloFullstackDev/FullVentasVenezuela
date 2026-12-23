@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { isNetworkError, OFFLINE_ERROR_MESSAGE } from './networkErrors';
 import { supabase } from './supabase';
 
 export const MEDIA_SERVER_BASE_URL = (
@@ -42,18 +43,26 @@ export async function subirFotoProducto(params: {
     throw new Error('Debes tener una sesión activa para subir imágenes.');
   }
 
-  const res = await fetch(`${MEDIA_SERVER_BASE_URL}/api/upload`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      empresa_id: params.empresaId,
-      producto_id: params.productoId,
-      image_base64: params.imageBase64,
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${MEDIA_SERVER_BASE_URL}/api/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        empresa_id: params.empresaId,
+        producto_id: params.productoId,
+        image_base64: params.imageBase64,
+      }),
+    });
+  } catch (err: unknown) {
+    if (isNetworkError(err)) {
+      throw new Error(OFFLINE_ERROR_MESSAGE);
+    }
+    throw err;
+  }
 
   const body = (await res.json().catch(() => ({}))) as {
     imagen_url?: string;
